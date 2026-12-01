@@ -1,5 +1,8 @@
-# Guarded fast approach for the reviewed Klipper 13 native probe helper.
+# Guarded fast approach for the reviewed Klipper 13/14 native probe helper (zMod's Klipper 14 and
+# upstream v0.14.0 share its layout). If a Klipper's probe code is laid out differently, the hook is
+# not installed, probing stays native and Klipper starts (10.3.16; before, startup stopped).
 # GPLv3. Final trigger detection, result creation and sample handling stay native.
+import logging
 import math
 
 
@@ -16,7 +19,9 @@ class DeepCalibrationApproach:
         self.original = None
         self.fast_moves = self.slow_only = self.early_contacts = 0
         self.last_mode = 'not_connected'
+        self.problem = None
         self.printer.register_event_handler('klippy:connect', self._connect)
+        self.printer.register_event_handler('klippy:ready', self._announce)
         for event in ('homing:home_rails_begin', 'homing:home_rails_end',
                       'stepper_enable:motor_off', 'klippy:shutdown', 'klippy:disconnect'):
             self.printer.register_event_handler(event, self.reset)
@@ -39,22 +44,47 @@ class DeepCalibrationApproach:
                     contact_speed=1., slow_clearance=self.clearance,
                     reference_max_age=self.max_age, references=len(self.references),
                     fast_moves=self.fast_moves, slow_only=self.slow_only,
-                    early_contacts=self.early_contacts, last_mode=self.last_mode)
+                    early_contacts=self.early_contacts, last_mode=self.last_mode,
+                    problem=getattr(self, 'problem', None))
+
+    def _incompatibility(self, probe, homing):
+        """What the native probe code lacks, or None when the hook can be installed."""
+        wrapper = getattr(probe, 'mcu_probe', None)
+        helper = getattr(wrapper, 'homing_helper', None)
+        missing = []
+        if wrapper is None: missing.append('probe.mcu_probe')
+        elif helper is None: missing.append('probe.mcu_probe.homing_helper')
+        else:
+            if not callable(getattr(helper, 'descend_until_trigger', None)): missing.append('homing_helper.descend_until_trigger')
+            if not hasattr(helper, 'mcu_probe'): missing.append('homing_helper.mcu_probe')
+        if not callable(getattr(homing, 'manual_home', None)): missing.append('homing.manual_home')
+        if not hasattr(getattr(probe, 'param_helper', None), 'speed'): missing.append('probe.param_helper.speed')
+        return missing or None
+
+    def _announce(self):
+        if self.problem:
+            try:
+                self.gcode.respond_info('DEEP CALIBRATION approach: this Klipper\'s probe code is laid out differently '
+                                        '(missing %s); the guarded fast approach is off and probing is native. Everything '
+                                        'else works.' % self.problem)
+            except Exception:
+                pass
 
     def _connect(self):
         probe = self.printer.lookup_object('probe')
-        wrapper = getattr(probe, 'mcu_probe', None)
-        helper = getattr(wrapper, 'homing_helper', None)
         homing = self.printer.lookup_object('homing')
-        if (helper is None or not callable(getattr(helper, 'descend_until_trigger', None))
-                or not callable(getattr(homing, 'manual_home', None))
-                or not hasattr(helper, 'mcu_probe')
-                or not hasattr(getattr(probe, 'param_helper', None), 'speed')):
-            raise self.printer.config_error(
-                'deep_calibration_approach requires the reviewed Klipper 13 '
-                'native probe DescendToEndstopHelper; no hook installed')
+        missing = self._incompatibility(probe, homing)
+        if missing:
+            # 10.3.16: never stop Klipper from starting over an optional speed-up
+            self.problem = ', '.join(missing)
+            self.installed = False
+            self.last_mode = 'not_installed_incompatible_probe'
+            logging.warning('deep_calibration_approach: hook not installed, missing %s', self.problem)
+            return
         if self.installed:
             return
+        wrapper = getattr(probe, 'mcu_probe', None)
+        helper = getattr(wrapper, 'homing_helper', None)
         self.helper = helper
         self.original = helper.descend_until_trigger
         helper.descend_until_trigger = self.descend

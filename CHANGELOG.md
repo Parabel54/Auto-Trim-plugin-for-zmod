@@ -1,3 +1,12 @@
+# 0.1.0-beta.10.3.16 — zMod 1.7.7 and Klipper 14 (2026-12-01)
+
+- Contact estimate from `last_probe_position` (Klipper 13/14); `last_z_result` only on native Klipper 12.
+- The approach module names what is missing and leaves probing native instead of stopping Klipper at startup.
+- `reference/klipper14/` and `tests/test_klipper14_contract.py`: every Klipper name used, checked against Klipper 13 and 14.
+- `tools/patch_zmod_tenz_poll.py` and its README in the package; tested against zMod 1.7.7's driver.
+- The mesh module's version string follows the release (it said 10.3.14 in 10.3.15).
+- 470 software tests +37 subtests pass.
+
 # 0.1.0-beta.10.3.15 — large G-code, babystep report, per-printer settings (2026-11-30)
 
 - G-code over 512 MiB: first layer, then the settings tail (`partial_scan`).

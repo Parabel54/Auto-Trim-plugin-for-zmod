@@ -93,10 +93,24 @@ class ApproachTests(unittest.TestCase):
         o=self.fixture();o._connect();o._connect()
         self.assertTrue(o.installed);self.assertEqual(o.objects['probe'].param_helper.speed,1.)
         o.helper.descend_until_trigger(Command());self.assertEqual(o.events[0][2]['PROBE_SPEED'],'1')
-    def test_unsupported_probe_rejected(self):
-        o=self.fixture();o.objects['probe']=S()
-        with self.assertRaisesRegex(RuntimeError,'requires the reviewed'):o._connect()
-        self.assertFalse(o.installed)
+    def test_unsupported_probe_does_not_stop_klipper(self):
+        # 10.3.16: no hook, probing stays native, and no startup error
+        o=self.fixture();o.problem=None;o.objects['probe']=S()
+        o._connect()
+        self.assertFalse(o.installed);self.assertIn('probe.mcu_probe',o.problem)
+        self.assertEqual(o.last_mode,'not_installed_incompatible_probe')
+        self.assertEqual(o.get_status(1.)['problem'],o.problem)
+    def test_each_missing_piece_is_named_and_nothing_is_hooked(self):
+        for attr,expect in (('descend_until_trigger','homing_helper.descend_until_trigger'),('mcu_probe','homing_helper.mcu_probe')):
+            o=self.fixture();o.problem=None;delattr(o.helper,attr);o._connect()
+            self.assertFalse(o.installed,attr);self.assertIn(expect,o.problem)
+        o=self.fixture();o.problem=None;o.objects['homing']=S();o._connect()
+        self.assertFalse(o.installed);self.assertIn('homing.manual_home',o.problem)
+        o=self.fixture();o.problem=None;o.objects['probe']=S(mcu_probe=S(homing_helper=o.helper),param_helper=S());o._connect()
+        self.assertIn('probe.param_helper.speed',o.problem)
+    def test_compatible_probe_has_no_problem(self):
+        o=self.fixture();o.problem=None;o._connect()
+        self.assertTrue(o.installed);self.assertIsNone(o.problem)
     def test_reference_reset(self):
         o=self.fixture();o.references[(1,2)]=(5,-3.5);o.reset('event',[])
         self.assertEqual(o.references,{})

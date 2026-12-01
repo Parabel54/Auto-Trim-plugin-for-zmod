@@ -23,7 +23,7 @@ except ImportError:
     from deep_calibration_mesh import DeepCalibrationMesh
     from deep_calibration_gcode import GcodeContext, digest
 
-VERSION = '0.1.0-beta.10.3.15'
+VERSION = '0.1.0-beta.10.3.16'
 REPLY = re.compile(r'command\s+H7\s+ok\.\s*(-?\d+)\s+(-?\d+(?:\.\d+)?)\s*g\b', re.I)
 
 
@@ -532,7 +532,7 @@ class DeepCalibration:
             self.poll_warned = True
             self._event('poll_patch_missing', reader=type(self.reader).__name__ if self.reader is not None else None)
             self._respond('DEEP CALIBRATION: the load cell poll patch is not installed on this printer: about 3 readings '
-                          'per second instead of about 6. Install it (patch_zmod_tenz_poll.py) for full detail.')
+                          'per second instead of about 6. Install it (tools/patch_zmod_tenz_poll.py in the Deep Calibration folder) for full detail.')
         if (not self.active or not self.poll_accelerate or self.poll_saved is not None
                 or not callable(getattr(self.reader, 'cmd_LOAD_CELL_POLL', None))):
             return
@@ -605,6 +605,23 @@ class DeepCalibration:
     def _status(self, name, now):
         obj = self.printer.lookup_object(name, None)
         return safe(obj.get_status(now)) if obj is not None else {}
+
+    @staticmethod
+    def _probe_contact_z(status, configured_offset):
+        position = (status or {}).get('last_probe_position')
+        z = None
+        if isinstance(position, dict):
+            z = position.get('z')
+        elif isinstance(position, (list, tuple)) and len(position) >= 3:
+            z = position[2]
+        if finite(z):
+            return dict(z=z, source='last_probe_position',
+                        note='last_probe_position.z (Klipper 13/14); latest completed probe, not live printing gap')
+        reported = (status or {}).get('last_z_result')
+        if finite(reported) and finite(configured_offset):
+            return dict(z=reported - configured_offset, source='last_z_result',
+                        note='last_z_result minus configured probe offset; latest completed probe, not live printing gap')
+        return None
 
     def _motion_at(self, stamp):
         """Read native trap queues at the receipt clock, avoiding status cache.
@@ -680,12 +697,13 @@ class DeepCalibration:
                     extruder_state=self._status('extruder', now),
                     slicer_context=self.slicer.status(), mesh_identity=None,
                     clock_note='host monotonic receipt/context times; requested motion is software, not an encoder')
-        reported = data['probe_status'].get('last_z_result')
-        configured = data['configured_probe_offset']
-        if finite(reported) and finite(configured):
-            data['last_probe_contact_estimate'] = dict(
-                z=reported-configured,
-                note='last_z_result minus configured probe offset; latest completed probe, not live printing gap')
+        # 10.3.16: Klipper 13 and 14 report the contact estimate directly as
+        # last_probe_position (offsets applied); last_z_result, deprecated
+        # in Klipper 14 and due to be removed, is that plus the probe's
+        # z_offset. Native Klipper 12 has only last_z_result.
+        estimate = self._probe_contact_z(data['probe_status'], data['configured_probe_offset'])
+        if estimate is not None:
+            data['last_probe_contact_estimate'] = estimate
         bm = self.printer.lookup_object('bed_mesh', None)
         mesh = bm.get_mesh() if bm is not None else None
         if mesh is not None:

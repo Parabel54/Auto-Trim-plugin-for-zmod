@@ -4,7 +4,7 @@
 
 A first-layer research suite for the Flashforge AD5X running zMod: it records what the printer measures during the first layer, labels it with what you judged by eye, finds the first-layer offset automatically with the load cell, and measures how long the bed takes to settle.
 
-Version 0.1.0-beta.10.3.15 (2026-11-30). **Development continuation of beta 10.3.14.**
+Version 0.1.0-beta.10.3.16 (2026-12-01). **Development continuation of beta 10.3.15.**
 
 ## Contents
 
@@ -188,6 +188,22 @@ Only relative babysteps count (`SET_GCODE_OFFSET Z_ADJUST=`, which is what the s
 **By hand:** `DEEP_CALIBRATION_MARK LABEL=<label> NOTE="..."` during a recording. Labels: `GOOD`, `TOO_HIGH`, `TOO_LOW`, `TRAVEL`, `TRANSITION` and `UNLABELLED`. `DC_MARK_GOOD` is a shortcut for `GOOD`, handy as a screen button. A label you set by hand after the last babystep is kept: the automatic `GOOD` at layer 2 does not replace it.
 
 **What `GOOD` means:** the automatic `GOOD` means "kept until layer 2", not "checked and confirmed". If you did not look at the first layer, it is just the last offset. For analysis, note how the first layer actually came out, and whether layer 2 scraped.
+
+## Beta 10.3.16: zMod 1.7.7 and Klipper 14
+
+Current continuation: **0.1.0-beta.10.3.16**. Replace the full folder, rerun the installer and reboot while idle. Needs nothing from zMod 1.7.7 beyond what 1.7.5 had; works on zMod 1.7.5, 1.7.6 and 1.7.7.
+
+zMod 1.7.7 (1 December 2026) moves the AD5X and AD5M to Klipper 14. I compared every Klipper and zMod file Deep Calibration depends on, as zMod ships them, with the Klipper 13 versions it was reviewed against, and loaded the approach module in a real Klipper 14 (with a `[probe]` and with a `[bltouch]`: the hook installs in both). **Not yet run on a printer with zMod 1.7.7.**
+
+- **The probe's contact estimate** (`last_probe_contact_estimate`) is read from `last_probe_position`, which Klipper 13 and 14 report with the probe's offsets applied. `last_z_result`, deprecated in Klipper 14 and due to be removed, is that plus the probe's `z_offset`: it is now used only on native Klipper 12 (the value is the same; a `source` field says which was used).
+- **The approach module can no longer stop Klipper from starting.** It replaces a function inside Klipper's probe code, and raised a startup error if the probe code was laid out differently. Now it names what is missing (`problem` in `DC_APPROACH_STATUS` and a console message), leaves probing native and everything else works. Klipper 13, zMod's Klipper 14 and upstream v0.14.0 all have the expected layout.
+- **`reference/klipper14/`**: the Klipper files Deep Calibration depends on, from zMod's Klipper 14 (`zmod_klipper` `7869136`), with a README of what differs from Klipper 13 (small: a velocity that reads 0 outside a move, a renamed homing listener, a `nozzle_probe` flag). **`tests/test_klipper14_contract.py`** checks every name Deep Calibration, its approach module and the shape mesh take from Klipper against both sets, so a Klipper change that removes one fails a test instead of a printer.
+- **`tools/patch_zmod_tenz_poll.py`** (the load cell poll patch) is now in the package, with a README: the warning added in 10.3.15 told you to install it, but it was not published. Tested against zMod 1.7.7's `zmod_tenz.py` (identical to 1.7.5's): applies, applies twice harmlessly, restores byte for byte, refuses a driver it does not recognise. A zMod update or self-test restores the original driver: restore the patch (`--restore`) before updating and apply it again after.
+- The mesh module's recorded version said 10.3.14 in 10.3.15; it follows the release again.
+
+After updating zMod: if Klipper reports `deep_calibration` is not a valid section, rerun the installer (it links the modules into Klipper's `extras` folder).
+
+Software tests: 470 pass with 37 subtests (16 more than 10.3.15: 9 Klipper contract, 5 poll patch, 3 approach fallback in place of 1).
 
 ## Beta 10.3.15: large G-code, babystep report, per-printer settings
 
