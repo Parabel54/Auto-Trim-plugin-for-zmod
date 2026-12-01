@@ -110,6 +110,10 @@ Two fixes from a printer's logs (AD5X, zMod, QuickSwap, PLA at 205 C):
 
 0.3.3 was checked by rendering the macros with Klipper's template environment and simulated printer state: both logged failures occur with 0.3.2 and not with 0.3.3; out-of-range temperatures, a changed target, a missing filament signal and a paused print still block; only `NOPOOP_CHUTE_STATUS`, `_NC_TEMP_TICK`, `_NC_VERIFY_RETURN` and `END_CHANGE_FILAMENT` differ from 0.3.2.
 
+## zMod 1.7.7 (Klipper 14)
+
+Checked on 1 December 2026 by comparing zMod's macros, not on a printer. Of the four macros this file replaces, `_IFS_REMOVE_PRUTOK`, `END_CHANGE_FILAMENT` and `_RESTORE_POSITION_AFTER_FILAMENT_CHANGE` are unchanged between zMod 1.7.6 and 1.7.7, and of the 20 other zMod macros it calls only `SAVE_GCODE_STATE` changed (a different pause lift height, which this file does not use). `_INSERT_PRUTOK_IFS` changed in one place: zMod 1.7.7 moved the "flatten the purge" wiggle into a new macro, `_FLATTEN_PURGE`. This file keeps zMod 1.7.5's inline moves, which trace the same path (`tests/test_zmod_177_compat.py` compares them move by move from several start positions), and they also work on 1.7.5 and 1.7.6, which have no `_FLATTEN_PURGE`. No change to this file was needed.
+
 ## Verification
 
 The 0.3.2-dev temperature fix was checked with Klipper's cfg parser and macro renderer using simulated printer state. The checks cover the logged 225 C target and 221.1–221.4 C dip, a normal return, a missing filament signal, a changed heater target, a stalled temperature and an unfinished change.
