@@ -1,3 +1,11 @@
+# 0.1.0-beta.10.3.15 — large G-code, babystep report, per-printer settings (2026-11-30)
+
+- G-code over 512 MiB: first layer, then the settings tail (`partial_scan`).
+- `babystep_step` events: force change across each babystep with block-based uncertainty; listed in `session_end`.
+- Per-printer `counts_per_gram` and `printer_name` via `DEEP_CALIBRATION_COUNTS_PER_GRAM` and `DEEP_CALIBRATION_PRINTER_NAME` with `SAVE_CONFIG`; none shipped. Creep correction off by default.
+- Warnings (and events) for an uncalibrated printer and a missing poll patch.
+- 454 software tests +37 subtests pass.
+
 # 0.1.0-beta.10.3.14 — the load cell in Fluidd, in real grams; shape mesh 1.2.0 (2026-11-27)
 
 - Sensor types `deep_calibration_grams` and `deep_calibration_nozzle`; `deep_calibration.cfg` declares `[temperature_sensor load_cell_grams]` and `[temperature_sensor nozzle_force]` (raw-count grams since the last tare, signed; nozzle force during recordings).

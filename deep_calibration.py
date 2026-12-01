@@ -8,6 +8,7 @@ import math
 import os
 import queue
 import re
+import socket
 import shutil
 import statistics
 import threading
@@ -22,7 +23,7 @@ except ImportError:
     from deep_calibration_mesh import DeepCalibrationMesh
     from deep_calibration_gcode import GcodeContext, digest
 
-VERSION = '0.1.0-beta.10.3.14'
+VERSION = '0.1.0-beta.10.3.15'
 REPLY = re.compile(r'command\s+H7\s+ok\.\s*(-?\d+)\s+(-?\d+(?:\.\d+)?)\s*g\b', re.I)
 
 
@@ -234,6 +235,19 @@ class DeepCalibration:
         if not finite(self.interval) or not finite(self.tau):
             raise config.error('deep_calibration: context_interval and filter_tau must be finite')
         self.cpg = config.getfloat('counts_per_gram', 0.)
+        # 10.3.15: per-printer values are not shipped; each printer saves its
+        # own with SAVE_CONFIG (DEEP_CALIBRATION_COUNTS_PER_GRAM,
+        # DEEP_CALIBRATION_PRINTER_NAME), so updates never overwrite them
+        self.printer_name = config.get('printer_name', None)
+        self.raw_history = collections.deque(maxlen=600)       # (stamp, raw, generation)
+        self.weigh_empty = None
+        # babystep report: force across each babystep, drift-robust
+        self.step_before_s = config.getfloat('step_before_s', 30., minval=5., maxval=300.)
+        self.step_after_s = config.getfloat('step_after_s', 30., minval=5., maxval=300.)
+        self.step_settle_s = config.getfloat('step_settle_s', 3., minval=0., maxval=60.)
+        self.step_readings = collections.deque(maxlen=4000)    # (stamp, counts, grams)
+        self.steps_pending = []
+        self.steps_done = []
         # The load cell's own creep while the printer warms up, measured with
         # nothing touching: a quick part (creep_recovery_g, time constant
         # creep_tau minutes) and a slow part starting at creep_rate g/min and
@@ -379,7 +393,8 @@ class DeepCalibration:
         self.printer.register_event_handler('klippy:shutdown', self._shutdown)
         self.printer.register_event_handler('klippy:disconnect', self._disconnect)
         self.timer = self.reactor.register_timer(self._tick)
-        for name in ('START','STOP','STATUS','MARK','SET','ZERO','ARM','DISARM','KNEE','KNEE_ABORT','KNEE_MARGIN','FILAMENT'):
+        for name in ('START','STOP','STATUS','MARK','SET','ZERO','ARM','DISARM','KNEE','KNEE_ABORT','KNEE_MARGIN','FILAMENT',
+                     'COUNTS_PER_GRAM','PRINTER_NAME'):
             self.gcode.register_command('DEEP_CALIBRATION_'+name, getattr(self, 'cmd_'+name))
 
     def _install_adjustment_observer(self):
@@ -448,6 +463,10 @@ class DeepCalibration:
             return
         start = self.adjustment_since if self.adjustment_since is not None else self.started
         label = 'TOO_HIGH' if delta < 0 else 'TOO_LOW'
+        try:
+            self._step_begin(effect, before[2], after[2], delta, label)
+        except Exception:
+            logging.exception('deep_calibration: babystep report')
         self._event('adjustment_label', label=label, start_t=start, end_t=effect,
                     queue_lead=effect-now,
                     from_z=before[2], to_z=after[2], delta_z=delta,
@@ -500,6 +519,20 @@ class DeepCalibration:
     def _poll_begin(self):
         # Only a recognized patched native driver is eligible. No firmware
         # installation, WAIT changes, or extra serial polling by the recorder.
+        if self.active and not self.cpg and not getattr(self, 'calibration_warned', False):
+            # 10.3.15: force in grams needs this printer's own counts_per_gram
+            self.calibration_warned = True
+            self._event('calibration_warning', missing='counts_per_gram')
+            self._respond('DEEP CALIBRATION: counts_per_gram is not set for this printer: force is recorded in raw counts '
+                          'only (no grams, plastic or nozzle force). Calibrate with DEEP_CALIBRATION_COUNTS_PER_GRAM.')
+        if (self.active and self.poll_accelerate and self.poll_saved is None
+                and not callable(getattr(self.reader, 'cmd_LOAD_CELL_POLL', None))
+                and not getattr(self, 'poll_warned', False)):
+            # 10.3.15: say so instead of recording at the driver's 3 readings/s
+            self.poll_warned = True
+            self._event('poll_patch_missing', reader=type(self.reader).__name__ if self.reader is not None else None)
+            self._respond('DEEP CALIBRATION: the load cell poll patch is not installed on this printer: about 3 readings '
+                          'per second instead of about 6. Install it (patch_zmod_tenz_poll.py) for full detail.')
         if (not self.active or not self.poll_accelerate or self.poll_saved is not None
                 or not callable(getattr(self.reader, 'cmd_LOAD_CELL_POLL', None))):
             return
@@ -787,6 +820,7 @@ class DeepCalibration:
     def _drain_force(self,pending,now,context):
         attributed_start = len(pending) - 16
         for index, (sequence, stamp, raw, grams, generation) in enumerate(pending):
+            self.raw_history.append((stamp, raw, generation))
             nozzle_display = None
             if generation != self.tare_generation:
                 # a new tare (the driver's command counter moved): creep
@@ -882,6 +916,8 @@ class DeepCalibration:
                                  shaper_resolvable=bool(shaper_frequencies and filtered['nyquist_hz']
                                      and max(shaper_frequencies)<.4*(filtered['rate_hz'] or 0)),
                                  **filtered))
+                self._step_observe(stamp, delta, delta / self.cpg if delta is not None and self.cpg else None,
+                                   bool((gate or {}).get('eligible')))
 
     def _display_sensor(self, kind):
         sensor = DisplaySensor()
@@ -935,6 +971,176 @@ class DeepCalibration:
         pos = (motion or {}).get('live_position')
         if isinstance(pos, (list, tuple)) and len(pos) > 3 and finite(pos[3]):
             self.last_e = pos[3]
+
+    # ---- 10.3.15: babystep report -------------------------------------
+    def _steps_state(self):
+        # created on first use: the report must never stand in the way of a label
+        if getattr(self, 'steps_pending', None) is None:
+            self.steps_pending, self.steps_done = [], []
+            self.step_readings = collections.deque(maxlen=4000)
+        for key, default in (('step_before_s', 30.), ('step_after_s', 30.), ('step_settle_s', 3.)):
+            if not hasattr(self, key):
+                setattr(self, key, default)
+
+    def _step_begin(self, effect, from_z, to_z, dz, label):
+        self._steps_state()
+        # a new babystep ends the after-window of any step still collecting
+        for st in self.steps_pending:
+            st['after_end'] = min(st['after_end'], effect)
+            st['interrupted'] = True
+        # the before-window never reaches back across the previous babystep
+        last = getattr(self, 'step_last_effect', None)
+        before_start = effect - self.step_before_s
+        if last is not None:
+            before_start = max(before_start, last + self.step_settle_s)
+        self.step_last_effect = effect
+        self.steps_pending.append(dict(effect=effect, from_z=from_z, to_z=to_z, dz=dz, label=label,
+                                       before_start=before_start, before_end=effect,
+                                       after_start=effect + self.step_settle_s,
+                                       after_end=effect + self.step_settle_s + self.step_after_s,
+                                       interrupted=False))
+
+    def _step_observe(self, stamp, counts, grams, eligible):
+        self._steps_state()
+        if eligible and counts is not None:
+            self.step_readings.append((stamp, counts, grams))
+        done = [st for st in self.steps_pending if stamp >= st['after_end']]
+        for st in done:
+            self.steps_pending.remove(st)
+            self._step_finish(st)
+
+    @classmethod
+    def _block_se(cls, rows, idx, block_s=2.):
+        blocks = {}
+        for r in rows:
+            blocks.setdefault(int((r[0] - rows[0][0]) // block_s), []).append(r[idx])
+        meds = [cls._robust(v)[0] for v in blocks.values()]
+        if len(meds) < 3:
+            return None
+        mean = sum(meds) / len(meds)
+        sd = math.sqrt(sum((m - mean) ** 2 for m in meds) / (len(meds) - 1))
+        return sd / math.sqrt(len(meds))
+
+    @staticmethod
+    def _robust(values):
+        v = sorted(values); n = len(v)
+        if not n:
+            return None, None, 0
+        med = v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2.
+        iqr = v[(3 * n) // 4] - v[n // 4] if n >= 4 else 0.
+        return med, iqr / 1.349, n                    # spread as a standard deviation
+
+    def _step_finish(self, st, at_end=False):
+        before = [r for r in self.step_readings if st['before_start'] <= r[0] < st['before_end']]
+        after = [r for r in self.step_readings if st['after_start'] <= r[0] < st['after_end']]
+        out = dict(from_z=st['from_z'], to_z=st['to_z'], dz=st['dz'], label=st['label'], effect_t=st['effect'],
+                   interrupted=st['interrupted'] or at_end, n_before=len(before), n_after=len(after),
+                   before_s=round(st['before_end'] - st['before_start'], 2), after_s=round(max(0., st['after_end'] - st['after_start']), 2),
+                   settle_s=self.step_settle_s)
+        for key, idx in (('counts', 1), ('g', 2)):
+            b = [r for r in before if r[idx] is not None]
+            a = [r for r in after if r[idx] is not None]
+            mb = self._robust([r[idx] for r in b])[0]; ma = self._robust([r[idx] for r in a])[0]
+            out['before_' + key] = mb; out['after_' + key] = ma
+            if len(b) >= 5 and len(a) >= 5:
+                out['delta_' + key] = ma - mb
+                # Neighbouring readings are strongly correlated (same line,
+                # same drift): the uncertainty comes from 2 s block medians
+                eb, ea = self._block_se(b, idx), self._block_se(a, idx)
+                out['delta_' + key + '_se'] = (math.sqrt(eb ** 2 + ea ** 2)
+                                               if eb is not None and ea is not None else None)
+            else:
+                out['delta_' + key] = out['delta_' + key + '_se'] = None
+        out['enough_readings'] = out['delta_counts'] is not None
+        if out.get('delta_g') is not None and st['dz']:
+            out['g_per_0_01mm'] = out['delta_g'] / (abs(st['dz']) * 100.)
+        self.steps_done.append(out)
+        self._event('babystep_step', **out)
+        if out.get('delta_g') is not None:
+            self._respond('DEEP CALIBRATION: babystep %+.3f mm (%.3f -> %.3f, %s): force %+.1f g%s'
+                          % (st['dz'], st['from_z'], st['to_z'], st['label'], out['delta_g'],
+                             (' +- %.1f' % out['delta_g_se']) if out['delta_g_se'] is not None else ' (uncertainty: too short)'))
+
+    def _steps_flush(self):
+        self._steps_state()
+        for st in list(self.steps_pending):
+            self.steps_pending.remove(st)
+            self._step_finish(st, at_end=True)
+        done, self.steps_done = self.steps_done, []
+        return done
+
+    def _respond(self, msg):
+        try:
+            self.gcode.respond_info(msg)
+        except Exception:
+            pass
+
+    # ---- 10.3.15: per-printer calibration and name ---------------------
+    def _measure_raw(self, since, seconds):
+        rows = [r for r in self.raw_history if r[0] >= since]
+        if len(rows) < 8:
+            raise ValueError('only %d load cell readings in %.0f s; at least 8 needed' % (len(rows), seconds))
+        if len(set(r[2] for r in rows)) != 1:
+            raise ValueError('the load cell was tared during the measurement; repeat it')
+        raws = sorted(r[1] for r in rows); n = len(raws)
+        iqr = raws[(3 * n) // 4] - raws[n // 4]
+        if iqr > 300:
+            raise ValueError('readings not steady (spread %d counts); keep the bed still and repeat' % iqr)
+        return raws[n // 2], rows[0][2], n
+
+    def _save_setting(self, option, value):
+        cf = self.printer.lookup_object('configfile', None)
+        if cf is not None:
+            cf.set('deep_calibration', option, value)
+
+    def cmd_COUNTS_PER_GRAM(self, gcmd):
+        value = gcmd.get_float('VALUE', 0., minval=0.) or None
+        step = gcmd.get('STEP', '').upper()
+        if value is None and step not in ('EMPTY', 'WEIGHT'):
+            gcmd.respond_info('DEEP CALIBRATION: counts_per_gram %s. Measure: DEEP_CALIBRATION_COUNTS_PER_GRAM STEP=EMPTY, '
+                              'then with a known weight on the bed STEP=WEIGHT WEIGHT=<grams>; or set VALUE=<counts per gram>. '
+                              'SAVE_CONFIG keeps it for this printer.' % (('%.4f' % self.cpg) if self.cpg else 'not set'))
+            return
+        if self.active:
+            raise gcmd.error('DEEP CALIBRATION: not during a recording')
+        if value is None:
+            seconds = gcmd.get_float('SECONDS', 5., minval=2., maxval=60.)
+            start = self.reactor.monotonic()
+            self.reactor.pause(start + seconds)
+            try:
+                raw, generation, n = self._measure_raw(start, seconds)
+            except ValueError as exc:
+                raise gcmd.error('DEEP CALIBRATION: ' + str(exc))
+            if step == 'EMPTY':
+                self.weigh_empty = (raw, generation)
+                gcmd.respond_info('DEEP CALIBRATION: empty bed %d counts (%d readings). Now place the weight and run '
+                                  'DEEP_CALIBRATION_COUNTS_PER_GRAM STEP=WEIGHT WEIGHT=<grams>' % (raw, n))
+                return
+            weight = gcmd.get_float('WEIGHT', above=0.)
+            if self.weigh_empty is None:
+                raise gcmd.error('DEEP CALIBRATION: run STEP=EMPTY first')
+            if self.weigh_empty[1] != generation:
+                raise gcmd.error('DEEP CALIBRATION: the load cell was tared since STEP=EMPTY; repeat STEP=EMPTY')
+            value = (raw - self.weigh_empty[0]) / weight
+            gcmd.respond_info('DEEP CALIBRATION: %.0f g raised the reading by %d counts (%d readings)'
+                              % (weight, raw - self.weigh_empty[0], n))
+        if not 5. <= value <= 500.:
+            raise gcmd.error('DEEP CALIBRATION: %.3f counts per gram is implausible (expected 5-500); check the weight and repeat' % value)
+        self.cpg = value
+        self._save_setting('counts_per_gram', '%.4f' % value)
+        self.weigh_empty = None
+        gcmd.respond_info('DEEP CALIBRATION: counts_per_gram %.4f for this printer. Run SAVE_CONFIG to keep it.' % value)
+
+    def cmd_PRINTER_NAME(self, gcmd):
+        name = gcmd.get('NAME', '')
+        if not name:
+            gcmd.respond_info('DEEP CALIBRATION: printer name %s' % (self.printer_name or '(not set; hostname %s)' % socket.gethostname()))
+            return
+        if not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', name):
+            raise gcmd.error('DEEP CALIBRATION: use 1-40 letters, digits, _ . or -')
+        self.printer_name = name
+        self._save_setting('printer_name', name)
+        gcmd.respond_info('DEEP CALIBRATION: printer name %s. Run SAVE_CONFIG to keep it.' % name)
 
     def _creep_fast(self, minutes):
         # settling after a tare (10.3.12: counted from the tare)
@@ -1741,13 +1947,19 @@ class DeepCalibration:
         self.seen_printing = False
         self.session_dropped = self.dropped
         self.auto_zero_closed = False
+        # 10.3.15: a fresh babystep report and warnings for each recording
+        self.steps_pending, self.steps_done = [], []
+        self.step_readings = collections.deque(maxlen=4000)
+        self.step_last_effect = None
+        self.poll_warned = self.calibration_warned = False
         self.active = True
         self.last_signature = None
         self.signal.reset()
         config = self.settings
         bm = self.printer.lookup_object('bed_mesh',None)
         self._write(dict(type='session',schema=1,version=VERSION,t=now,run=run,
-                         printer_id=printer_id, slicer_context=self.slicer.status(),
+                         printer_id=printer_id, printer_name=self.printer_name, hostname=socket.gethostname(),
+                         slicer_context=self.slicer.status(),
                          utc=time.time(),recipe=recipe,source=self.source,
                          baseline=self.baseline,counts_per_gram=self.cpg or None,
                          configured_probe=config.get('probe'),
@@ -1796,10 +2008,15 @@ class DeepCalibration:
                     logging.exception('deep_calibration: knee margin learning')
             self.knee_last = None
             if self.active:
+                try:
+                    steps = self._steps_flush()
+                except Exception:
+                    logging.exception('deep_calibration: babystep report at the end')
+                    steps = None
                 self._event('session_end',reason=reason,raw_dropped=self.dropped-self.session_dropped,
                             sensor_capture=self.sensors.status(), load_guard=self.load_guard.status(),
                             slicer_matching=self.slicer.match_status(),
-                            unwritten_force_tail=unwritten_tail)
+                            unwritten_force_tail=unwritten_tail, babystep_steps=steps)
                 self.active=False
                 self.writer.close()
         finally:

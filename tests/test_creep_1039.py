@@ -136,8 +136,9 @@ class CreepTests(unittest.TestCase):
             if line.startswith('['): section = line.strip()
             elif section == '[deep_calibration]' and ':' in line and not line.startswith(('#', ' ')):
                 k, v = line.split(':', 1); values[k.strip()] = v.strip()
-        self.assertEqual(tuple(float(values[k]) for k in ('creep_recovery_g', 'creep_tau', 'creep_rate', 'creep_slow_tau')),
-                         (14.9, .5, .81, 120.))
+        # 10.3.15: creep correction off by default (the settling varied per print)
+        for k in ('creep_recovery_g', 'creep_tau', 'creep_rate', 'creep_slow_tau'):
+            self.assertNotIn(k, values)
 
 
 if __name__ == '__main__':

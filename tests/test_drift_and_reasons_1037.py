@@ -22,8 +22,9 @@ class ShippedConfigTests(unittest.TestCase):
                 section = line.strip()
             elif section == '[deep_calibration]' and ':' in line and not line.startswith(('#', ' ')):
                 key, value = line.split(':', 1); active[key.strip()] += 1; values[key.strip()] = value.strip()
-        self.assertEqual(active['counts_per_gram'], 1)          # a second line would silently win
-        self.assertEqual(float(values['counts_per_gram']), 52.56)
+        # 10.3.15: per-printer values are never shipped (SAVE_CONFIG per printer)
+        for key in ('counts_per_gram', 'printer_name', 'creep_recovery_g', 'creep_rate'):
+            self.assertEqual(active[key], 0, key)
         self.assertEqual(float(values['poll_pause']), .05)
 
 
