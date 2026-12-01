@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.17 (2026-11-27). For printers running Forge-X, use Auto Trim for Forge-X.
+Version 3.9.18 (2026-12-01). For printers running Forge-X, use Auto Trim for Forge-X.
 
 ## Contents
 
@@ -23,9 +23,10 @@ Version 3.9.17 (2026-11-27). For printers running Forge-X, use Auto Trim for For
 15. [Start options](#start-options)
 16. [Advanced settings](#advanced-settings)
 17. [zMod 1.7.5](#zmod-175)
-18. [Shape mesh addon (optional)](#shape-mesh-addon-optional)
-19. [Deep Calibration](#deep-calibration)
-20. [Reporting problems](#reporting-problems)
+18. [zMod 1.7.7 and Klipper 14](#zmod-177-and-klipper-14)
+19. [Shape mesh addon (optional)](#shape-mesh-addon-optional)
+20. [Deep Calibration](#deep-calibration)
+21. [Reporting problems](#reporting-problems)
 
 ## What Auto Trim does
 
@@ -49,7 +50,7 @@ Example: a PLA first layer looks slightly high, and you lower the nozzle by 0.02
 | | |
 |---|---|
 | Printer | Flashforge AD5X, AD5M or AD5M Pro |
-| Firmware | [zMod](https://github.com/ghzserg/zmod) 1.7.1 or newer. Works with zMod 1.7.5 (see [zMod 1.7.5](#zmod-175)) |
+| Firmware | [zMod](https://github.com/ghzserg/zmod) 1.7.1 or newer. Works with zMod 1.7.5 (see [zMod 1.7.5](#zmod-175)) and 1.7.7, which moves to Klipper 14 (see [zMod 1.7.7 and Klipper 14](#zmod-177-and-klipper-14)) |
 | Tested on | AD5X with Flashforge firmware 3.1.0 and zMod 1.7.5. Auto Trim for Forge-X: AD5M with Flashforge firmware 5.1.1 and Forge-X 1.4.2 beta |
 | Screen | GuppyScreen or HelixScreen. With the native Flashforge screen, zMod hands prints to the Flashforge firmware, which Auto Trim does not support |
 | Slicer | OrcaSlicer. Any slicer works if it can fill in the same values; the G-code below uses OrcaSlicer placeholders |
@@ -662,6 +663,16 @@ Auto Trim works with zMod 1.7.5. What changed there, and what it means:
 - **3MF files** (Orca sending `.gcode.3mf`) work: zMod unpacks the G-code and runs it, start G-code included.
 - **Screen:** GuppyScreen or HelixScreen. With the native Flashforge screen, zMod hands the print to the Flashforge firmware, which Auto Trim does not support.
 
+## zMod 1.7.7 and Klipper 14
+
+zMod 1.7.7 (1 December 2026) moves the AD5X and AD5M to Klipper 14. **Not yet run on a printer with zMod 1.7.7**; the checks below are the ones that could be made without one.
+
+- **`klipper13` becomes `klippernew`.** zMod 1.7.5 and 1.7.6 save `klipper13 = 1` when the new Klipper is in use; zMod 1.7.7 renames the setting to `klippernew` and removes the old one (its updater runs `sed s/klipper13/klippernew/g` on `variables.cfg`). Auto Trim used to read only `klipper13`. Since 3.9.18 it reads `klippernew` when that setting exists and `klipper13` when it does not, so it works on 1.7.5, 1.7.6 and 1.7.7, and a stale `klipper13` left beside `klippernew = 0` (native Klipper) is ignored.
+- **What the setting decides:** where the probe result comes from. The new Klipper reports the contact estimate as `printer.probe.last_probe_position` (the probe's offsets already applied); native Klipper 12 has only `last_z_result`. Klipper 14 still provides `last_z_result` but marks it deprecated ("will be removed in the near future"), and on Klipper 13 and 14 it equals the contact estimate plus the probe's `z_offset`. So reading the wrong one did not change the bed check (the check compares a probe with a mesh point, and the offset is on both sides), but it changed the probe values printed and recorded by the soak calibration, and it would have stopped working when Klipper removes `last_z_result`.
+- **Nothing else in Auto Trim depends on what Klipper 14 changed.** The other changes in Klipper's own list (position lists with extra components, removed `max_accel_to_decel`, the PID calibration fix, input shaper definitions) are not used by it; it reads `homing_origin.z` and `axis_minimum`/`axis_maximum`, which are unchanged.
+- **The shape mesh addon** (1.2.0) needs no change: its tests already run against Klipper 14's `bed_mesh.py`, byte for byte as zMod ships it.
+- **Tests** (`tests/`, `pip install -r tests/requirements.txt`, then `python3 -m pytest tests`): the two probe macros are rendered with Klipper's template environment and a probe that behaves like Klipper 13 and 14, under each variable layout, including a Klipper without `last_z_result`.
+
 ## Shape mesh addon (optional)
 
 **New in 3.9.14; use addon 1.0.1 or later (3.9.15); 1.2.0 adds the dense base mesh (3.9.17).** An optional addon for zMod that adds `MESH=SHAPE`: a mesh that probes only the grid points near your parts, instead of every point of the rectangle around them. Auto Trim works exactly as before without it.
@@ -755,6 +766,7 @@ Please include:
 - `auto_trim.cfg`: the Auto Trim macros
 - `README.md`: this document
 - `CHANGELOG.md`: release history
+- `tests/` (in the repository, not in the release zip): tests for how Auto Trim picks the probe field under zMod 1.7.5, 1.7.6 and 1.7.7
 - `addons/auto_trim_shape_mesh/`: the optional [shape mesh addon](#shape-mesh-addon-optional) (module, config, installer, uninstaller, tests)
 
 ## Credits

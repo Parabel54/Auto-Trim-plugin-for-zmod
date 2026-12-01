@@ -3,6 +3,14 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.18] - 2026-12-01
+
+### Changed
+- zMod 1.7.7 (Klipper 14) renames its `klipper13` setting to `klippernew` and removes the old one. Auto Trim now reads `klippernew` when it exists and `klipper13` when it does not, so the probe result comes from `last_probe_position` on the new Klipper and from `last_z_result` plus the probe's offset on native Klipper, on every zMod version from 1.7.5. Before, a 1.7.7 printer was treated as native Klipper: the bed check was not affected (the offset cancels), but the probe values it printed and the soak calibration recorded were shifted by the probe's `z_offset`, and it would have stopped working when Klipper removes `last_z_result`.
+
+### Added
+- `tests/`: how Auto Trim picks the probe field under each zMod variable layout.
+
 ## [3.9.17] - 2026-11-27
 
 ### Added
