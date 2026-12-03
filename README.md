@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.19 (2026-12-03). For printers running Forge-X, use Auto Trim for Forge-X.
+Version 3.9.18 (2026-12-01). For printers running Forge-X, use Auto Trim for Forge-X.
 
 ## Contents
 
