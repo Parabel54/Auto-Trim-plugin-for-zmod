@@ -3,6 +3,19 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.19] - 2026-12-03
+
+Documentation only: no change to how Auto Trim works. Install by replacing `auto_trim.cfg` (or keep 3.9.18). The shape mesh addon is unchanged (1.2.0).
+
+### Fixed
+- `auto_trim.cfg` header said version 3.9.13; it now matches the package version.
+- `auto_trim.cfg` header: the start G-code now shows all three lines and where `SOAK=` and `MESH=` go, and the step list includes the bed heat soak and every mesh mode (KAMP, FULL, SAVED, AUTO, SHAPE).
+- `auto_trim.cfg`: the `soak` comment still described the behaviour before 3.9.16 (no soak when the bed started within 5 C of its target); it now describes the hot-time credit.
+- `AUTO_TRIM_PREPARE` description now mentions the soak and purge, and that the check is optional.
+- README: broken link to the bed mesh section from the print start steps.
+- README: `mesh` and `saved_profile` rows in Advanced settings now include `SHAPE`.
+- README: the OrcaSlicer setup now says options go on the `AUTO_TRIM_PREPARE` line, never on `START_PRINT`, with a full example using `SOAK=AUTO MESH=SHAPE`.
+
 ## [3.9.18] - 2026-12-01
 
 ### Changed

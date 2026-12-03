@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.18 (2026-12-01). For printers running Forge-X, use Auto Trim for Forge-X.
+Version 3.9.19 (2026-12-03). For printers running Forge-X, use Auto Trim for Forge-X.
 
 ## Contents
 
@@ -107,6 +107,13 @@ SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 | `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. Options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
+Options such as `SOAK=` and `MESH=` always go at the end of the `AUTO_TRIM_PREPARE` line, never on `START_PRINT`: zMod reads a `MESH=` on `START_PRINT` as the name of a saved mesh profile and reports `Bed mesh ... not found`. For example, with the bed heat soak and the [shape mesh addon](#shape-mesh-addon-optional):
+```
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=SHAPE
+SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
+```
+
 **Layer change G-code** (same page). Add:
 ```
 SET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}
@@ -176,7 +183,7 @@ On the AD5X, the nozzle is cleaned at the trash chute, so nothing hot or oozing 
 | 3 | Waits at the chute while the nozzle cools to 121 C, wiping it every 70 C on the way | Ooze is removed in stages as it forms, instead of building into one long string |
 | 4 | Wipes the cooled nozzle a final time | The nozzle is clean and no longer oozing when probing starts |
 | 5 | Optional: waits for the bed to settle (bed heat soak, off by default) | A freshly heated plate keeps moving for minutes. See [Bed heat soak](#bed-heat-soak) |
-| 6 | Measures the bed: a KAMP mesh of your print area, by default | See [Bed mesh](#bed-mesh-kamp-full-saved-or-auto) |
+| 6 | Measures the bed: a KAMP mesh of your print area, by default | See [Bed mesh](#bed-mesh-kamp-full-saved-auto-or-shape) |
 | 7 | Checks the mesh | It must cover the print and stay within a normal range |
 | 8 | Sets the Z offset | Calibration + filament trim |
 | 9 | Rises to Z 20, returns to the chute, reheats, pushes the filament back to the tip, wipes, and re-zeroes the load cell | The nozzle reaches the print ready to extrude and clean, and zMod's collision protection starts from a fresh zero |
@@ -617,8 +624,8 @@ In `AUTO_TRIM_PREPARE`:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `mesh` | `KAMP` | `KAMP`, `FULL`, `SAVED` or `AUTO` |
-| `saved_profile` | `auto` | The saved mesh used by `SAVED` and `AUTO` |
+| `mesh` | `KAMP` | `KAMP`, `FULL`, `SAVED`, `AUTO` or `SHAPE` |
+| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE` |
 | `saved_max_spread` | 0.15 mm | Saved mesh: probe a fresh KAMP mesh if the 5 points disagree by more than this |
 | `auto_kamp_points` | 16 | `AUTO`: the largest KAMP mesh, in points, before the saved mesh is used |
 | `check` | `OFF` | `OFF` (mesh only), `AREA` (re-probe 5 points) or `ALL` (every point) |
