@@ -1,8 +1,9 @@
-"""Auto Trim: what AUTO_TRIM_PREPARE says and does about zMod's START_PRINT mesh.
+"""Auto Trim: zMod's START_PRINT mesh, and keeping the saved mesh loaded while idle.
 
 zMod 1.7.7 and older have SKIP_LEVELING on START_PRINT (variable zskip_leveling). zMod 1.7.8 removed it:
-START_PRINT then probes a full mesh whenever none is loaded and stores it as 'auto', replacing a saved
-'auto' for the session. MESH=<profile> on START_PRINT (zMod's option) loads the saved mesh instead.
+START_PRINT then probes a full mesh whenever none is loaded and stores it as 'auto' (or as MESH=<profile>),
+replacing a saved 'auto' for the session. From 3.9.20 Auto Trim keeps the saved mesh loaded while idle
+(_AUTO_TRIM_KEEP_MESH), so zMod skips its mesh; its notice about it is info, once per Klipper start.
 
 Run: python3 -m pytest tests     (needs jinja2, pytest)
 """
@@ -20,84 +21,124 @@ COMMANDS = ['_GOTO_TRASH', '_CLEAR_REZINA', '_G28', '_KAMP_BED_MESH_CALIBRATE', 
 WHOLE_BED = [{'name': 'part', 'polygon': [[5.0, 5.0], [215.0, 5.0], [215.0, 215.0], [5.0, 215.0]]}]
 
 
-def prepare(start, memory=None, config=None, params=None):
-    """Render AUTO_TRIM_PREPARE. memory: the 'auto' mesh in this session; config: the one in printer.cfg."""
+def state_for(memory=None, config=None, loaded='', start=None, overrides=None):
+    """memory: the 'auto' mesh in this session; config: the one in printer.cfg; loaded: bed_mesh.profile_name."""
     state = {'gcode_macro ' + n: dict(v) for n, (_, v) in MACROS.items()}
-    state['gcode_macro _START_PRINT'] = dict(start)
+    for name, values in (overrides or {}).items():
+        state['gcode_macro ' + name].update(values)
+    state['gcode_macro _START_PRINT'] = dict(start or NEW_START)
     settings = {'bed_mesh': {'probe_count': [9, 9], 'mesh_min': [0.0, 0.0], 'mesh_max': [215.0, 215.0]}}
     if config is not None:
         settings['bed_mesh auto'] = {'points': tuple(tuple(r) for r in config)}   # Klipper's getlists: tuples
     state.update(save_variables={'variables': OK_VARS}, configfile={'settings': settings},
-                 bed_mesh={'profiles': {'auto': {'points': memory}} if memory is not None else {}, 'profile_name': ''},
+                 bed_mesh={'profiles': {'auto': {'points': memory}} if memory is not None else {}, 'profile_name': loaded},
                  gcode={'commands': COMMANDS}, exclude_object={'objects': WHOLE_BED},
                  toolhead={'estimated_print_time': 100.0})
+    return state
+
+
+def render(name, state, params=None):
     def fail(msg):
         raise Raised(msg)
-    template, own = MACROS['AUTO_TRIM_PREPARE']
-    return template.render(dict(own, printer=state, params=dict(params or {}, MATERIAL='PETG'), action_raise_error=fail))
+    template, own = MACROS[name]
+    return template.render(dict(own, printer=state, params=params or {}, action_raise_error=fail))
 
 
-def notices(out):
-    return [l.split('MSG="', 1)[1] for l in out.splitlines() if 'PREFIX="!!"' in l]
+def prepare(start, memory=None, config=None, params=None, overrides=None):
+    return render('AUTO_TRIM_PREPARE', state_for(memory, config, start=start, overrides=overrides),
+                  dict(params or {}, MATERIAL='PETG'))
+
+
+def lines(out, prefix):
+    return [l.split('MSG="', 1)[1] for l in out.splitlines() if 'PREFIX="%s"' % prefix in l]
+
+
+def start_notes(out):
+    return [l for l in lines(out, 'info') if 'Shown once' in l]
 
 
 def preparing(out):
     return next(l for l in out.splitlines() if 'AUTO TRIM: preparing' in l)
 
 
-class StartPrintMeshTests(unittest.TestCase):
+class StartPrintNoticeTests(unittest.TestCase):
+    def test_no_error_popups_for_the_start_line(self):
+        for start in (OLD_START, NEW_START, dict(NEW_START, zforce_leveling=True)):
+            out = prepare(start, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'AUTO'})
+            self.assertEqual(lines(out, '!!'), [], start)
+
     def test_old_zmod_with_skip_leveling_says_nothing(self):
         out = prepare(dict(OLD_START, zskip_leveling=True), memory=SAVED, config=SAVED, params={'MESH': 'AUTO'})
-        self.assertEqual(notices(out), [])
+        self.assertEqual(start_notes(out), [])
         self.assertIn('SAVED mesh', preparing(out))
 
-    def test_old_zmod_without_skip_leveling_asks_for_it(self):
-        out = prepare(OLD_START, params={'MESH': 'KAMP'})
-        self.assertTrue(any('should have SKIP_LEVELING=True' in n for n in notices(out)), notices(out))
-
-    def test_new_zmod_without_mesh_asks_for_mesh_auto(self):
-        out = prepare(NEW_START, params={'MESH': 'KAMP'})
-        msgs = notices(out)
-        self.assertTrue(any('removed in zMod 1.7.8' in n and 'MESH=auto' in n for n in msgs), msgs)
-        self.assertFalse(any('should have SKIP_LEVELING' in n for n in msgs), msgs)
-
-    def test_new_zmod_with_mesh_auto_and_a_saved_mesh_is_quiet(self):
-        out = prepare(dict(NEW_START, zmesh='auto'), memory=SAVED, config=SAVED, params={'MESH': 'AUTO'})
-        self.assertEqual(notices(out), [])
+    def test_the_kept_saved_mesh_means_no_notice_on_new_zmod(self):
+        # Auto Trim loaded the saved mesh while idle, zMod found it loaded: memory == printer.cfg
+        out = prepare(NEW_START, memory=[list(r) for r in SAVED], config=SAVED, params={'MESH': 'AUTO'})
+        self.assertEqual(start_notes(out), [])
         self.assertIn('SAVED mesh', preparing(out))
 
-    def test_new_zmod_mesh_auto_without_a_saved_mesh_says_to_calibrate(self):
-        # zMod built 'auto' itself ("not found"): it is only in memory
-        out = prepare(dict(NEW_START, zmesh='auto'), memory=ZMOD_HOT, config=None, params={'MESH': 'KAMP'})
-        msgs = notices(out)
-        self.assertTrue(any('no saved mesh' in n and 'AUTO_TRIM_MESH_CALIBRATE BED=70' in n for n in msgs), msgs)
-
-    def test_a_replaced_saved_mesh_is_not_used_by_auto(self):
-        # the reported case: zMod probed hot and stored it as 'auto' over the saved one
+    def test_zmod_probed_over_the_saved_mesh(self):
         out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'AUTO'})
+        notes = start_notes(out)
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn('probed its own mesh first', notes[0])
+        self.assertIn('SET_GCODE_VARIABLE MACRO=AUTO_TRIM VARIABLE=start_notice VALUE=True', out)
         self.assertIn('KAMP mesh', preparing(out))
-        self.assertTrue(any('replaced in this session' in n for n in notices(out)), notices(out))
-        self.assertNotIn('BED_MESH_PROFILE LOAD=auto', out)
+        self.assertTrue(any('not used for this print' in l for l in lines(out, 'info')))
 
-    def test_a_replaced_saved_mesh_turns_saved_into_kamp(self):
+    def test_once_per_klipper_start(self):
+        out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'AUTO'},
+                      overrides={'AUTO_TRIM': {'start_notice': True}})
+        self.assertEqual(start_notes(out), [])
+        self.assertNotIn('VARIABLE=start_notice', out)
+
+    def test_no_saved_mesh_says_to_save_one(self):
+        out = prepare(NEW_START, memory=ZMOD_HOT, config=None, params={'MESH': 'KAMP'})
+        notes = start_notes(out)
+        self.assertTrue(notes and 'no saved mesh' in notes[0] and 'AUTO_TRIM_MESH_CALIBRATE BED=70' in notes[0], notes)
+
+    def test_old_zmod_without_skip_leveling_is_reported_only_if_it_meshed(self):
+        self.assertTrue(start_notes(prepare(OLD_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'KAMP'})))
+        self.assertEqual(start_notes(prepare(OLD_START, memory=SAVED, config=SAVED, params={'MESH': 'KAMP'})), [])
+
+    def test_force_flags_are_reported(self):
+        out = prepare(dict(NEW_START, zforce_leveling=True), memory=SAVED, config=SAVED, params={'MESH': 'KAMP'})
+        self.assertTrue(any('FORCE_KAMP or FORCE_LEVELING' in n for n in start_notes(out)))
+
+    def test_replaced_mesh_turns_saved_into_kamp_and_shape_keeps_going(self):
         out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'SAVED'})
         self.assertIn('KAMP mesh (SAVED: the saved mesh was replaced in this session)', preparing(out))
-        self.assertIn('_KAMP_BED_MESH_CALIBRATE', out)
-
-    def test_shape_keeps_going_and_says_which_base_it_has(self):
         out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'SHAPE'})
         self.assertIn('AUTO_TRIM_SHAPE_MESH PROFILE=auto', out)
-        self.assertTrue(any('shape mesh base' in n for n in notices(out)), notices(out))
+        self.assertTrue(any('shape mesh base' in l for l in lines(out, 'info')))
 
-    def test_an_unchanged_saved_mesh_is_still_used(self):
-        # list (session) against tuple (printer.cfg): the same values are the same mesh
-        out = prepare(dict(NEW_START, zmesh='auto'), memory=[list(r) for r in SAVED], config=SAVED, params={'MESH': 'SAVED'})
-        self.assertIn('SAVED mesh', preparing(out))
-        self.assertIn('BED_MESH_PROFILE LOAD=auto', out)
 
-    def test_force_flags_are_still_reported(self):
-        out = prepare(dict(NEW_START, zmesh='auto', zforce_leveling=True), memory=SAVED, config=SAVED, params={'MESH': 'KAMP'})
-        self.assertTrue(any('FORCE_KAMP or FORCE_LEVELING' in n for n in notices(out)), notices(out))
+class KeepSavedMeshTests(unittest.TestCase):
+    def keep(self, **kw):
+        return render('_AUTO_TRIM_KEEP_MESH', state_for(**kw)).strip()
+
+    def test_loads_the_saved_mesh_when_none_is_loaded(self):
+        self.assertIn('BED_MESH_PROFILE LOAD=auto', self.keep(memory=SAVED, config=SAVED))
+
+    def test_leaves_a_loaded_mesh_alone(self):
+        self.assertEqual(self.keep(memory=SAVED, config=SAVED, loaded='default'), '')
+
+    def test_never_loads_a_mesh_zmod_built(self):
+        self.assertEqual(self.keep(memory=ZMOD_HOT, config=SAVED), '')
+        self.assertEqual(self.keep(memory=ZMOD_HOT, config=None), '')
+
+    def test_nothing_saved_nothing_loaded(self):
+        self.assertEqual(self.keep(), '')
+
+    def test_can_be_turned_off(self):
+        self.assertEqual(self.keep(memory=SAVED, config=SAVED, overrides={'AUTO_TRIM_PREPARE': {'keep_saved_mesh': False}}), '')
+
+    def test_other_profile_name(self):
+        st = state_for(overrides={'AUTO_TRIM_PREPARE': {'saved_profile': 'pei'}})
+        st['bed_mesh']['profiles'] = {'pei': {'points': SAVED}}
+        st['configfile']['settings']['bed_mesh pei'] = {'points': tuple(tuple(r) for r in SAVED)}
+        self.assertIn('BED_MESH_PROFILE LOAD=pei', render('_AUTO_TRIM_KEEP_MESH', st))
 
 
 if __name__ == '__main__':

@@ -3,6 +3,12 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.20] - 2026-12-09
+
+### Changed
+- Auto Trim keeps the saved mesh (`saved_profile`, any name) loaded while the printer is idle: about 5 s after Klipper starts and after each print ends. zMod 1.7.8's `START_PRINT` (no `SKIP_LEVELING`) then finds a mesh loaded and skips its own, with the usual start line; `MESH=auto` on `START_PRINT` is no longer needed. Only a mesh that matches `printer.cfg` is loaded, and only when none is loaded. New setting `keep_saved_mesh` (default `True`).
+- The `START_PRINT` notices are info lines, not `!!` errors, so they no longer pop up, and each is shown once until Klipper restarts. They report only what happened: zMod probed its own mesh, there is no saved mesh, or `FORCE_KAMP`/`FORCE_LEVELING` is set. The zMod settings checks (`MESH_TEST`, `PRINT_LEVELING`, `DISABLE_PRIMING`) are unchanged.
+
 ## [3.9.19] - 2026-12-08
 
 ### Fixed

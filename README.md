@@ -97,20 +97,20 @@ Type `RESTART` in the console. Then type `AUTO_TRIM_STATUS`: you should see a li
 
 **Machine start G-code** (Printer settings > Machine G-code > Machine start G-code). Replace everything with:
 ```
-START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True MESH=auto
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
 AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]}
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
 | Line | What it does |
 |---|---|
-| `START_PRINT ... SKIP_LEVELING=True MESH=auto` | zMod's own start: homes the printer and heats the bed and nozzle. It must not mesh here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. `SKIP_LEVELING=True` stops it on zMod 1.7.7 and older. zMod 1.7.8 removed `SKIP_LEVELING` and meshes whenever no mesh is loaded, so `MESH=auto` makes it load your saved mesh instead (see [zMod 1.7.8](#zmod-178-no-skip_leveling)). Keep both: each zMod ignores the one it does not use |
+| `START_PRINT ... SKIP_LEVELING=True` | zMod's own start: homes the printer and heats the bed and nozzle. It must not mesh here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. `SKIP_LEVELING=True` stops it on zMod 1.7.7 and older. zMod 1.7.8 removed `SKIP_LEVELING` and meshes only when no mesh is loaded; Auto Trim keeps your saved mesh loaded while the printer is idle, so it skips its mesh with the same line (see [zMod 1.7.8](#zmod-178-no-skip_leveling)) |
 | `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. Options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
-Auto Trim's options, such as `SOAK=` and `MESH=SHAPE`, always go at the end of the `AUTO_TRIM_PREPARE` line, never on `START_PRINT`. The `MESH=auto` on `START_PRINT` is zMod's own option, the name of the saved mesh it loads; a `MESH=SHAPE` there would make zMod look for a mesh called SHAPE. For example, with the bed heat soak and the [shape mesh addon](#shape-mesh-addon-optional):
+Options such as `SOAK=` and `MESH=` always go at the end of the `AUTO_TRIM_PREPARE` line, never on `START_PRINT` (zMod reads `MESH=` there as the name of a saved mesh to load). For example, with the bed heat soak and the [shape mesh addon](#shape-mesh-addon-optional):
 ```
-START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True MESH=auto
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
 AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=SHAPE
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
@@ -532,9 +532,8 @@ Auto Trim stops the print before printing starts, so nothing is damaged, and the
 **Notices** (lines starting `!!`, which do not stop the print):
 - `drift is 0.15 mm away from its learned value` (with `CHECK=AREA`): the bed check found a bigger change than usual for this filament. Expected after swapping or moving the plate; otherwise check that it is clean.
 - `START_PRINT should have SKIP_LEVELING=True`: your start G-code is out of date. The print works but takes longer. Update it as in [Installation](#5-set-up-orcaslicer).
-- `this zMod has no SKIP_LEVELING (removed in zMod 1.7.8), so START_PRINT probed its own mesh first`: add `MESH=auto` to the `START_PRINT` line (see [zMod 1.7.8](#zmod-178-no-skip_leveling)).
-- `START_PRINT MESH=auto: printer.cfg has no saved mesh 'auto'`: zMod probed its own mesh because there was none to load. Run `AUTO_TRIM_MESH_CALIBRATE BED=<your bed temperature>` once.
-- `the saved mesh 'auto' differs from the one in printer.cfg: it was replaced in this session`: zMod's `START_PRINT` probed a mesh and stored it as `auto`. `MESH=SAVED` and `MESH=AUTO` use a KAMP mesh for this print instead; `MESH=SHAPE` fills from zMod's mesh. Add `MESH=auto` to `START_PRINT`.
+- `zMod's START_PRINT probed its own mesh first, because no mesh was loaded when the print started` (info, once until Klipper restarts): zMod 1.7.8 has no `SKIP_LEVELING`, and the print started before Auto Trim had loaded the saved mesh (within 5 s of the printer going idle, and after Klipper starts). For that print, `MESH=SAVED` and `MESH=AUTO` use a KAMP mesh; `MESH=SHAPE` fills from zMod's mesh.
+- `printer.cfg has no saved mesh 'auto', so zMod's START_PRINT probed its own mesh first` (info, once until Klipper restarts): run `AUTO_TRIM_MESH_CALIBRATE BED=<your bed temperature>` once. Auto Trim then keeps that mesh loaded between prints.
 - `no labelled objects, so KAMP cannot size the mesh to the print`: Label objects is off and zMod found no print area, so the whole bed is measured. Turn Label objects on.
 - `no room for a purge line outside the print area`: your parts fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 
@@ -629,7 +628,8 @@ In `AUTO_TRIM_PREPARE`:
 | Setting | Default | What it does |
 |---|---|---|
 | `mesh` | `KAMP` | `KAMP`, `FULL`, `SAVED`, `AUTO` or `SHAPE` |
-| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE` |
+| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE`, and kept loaded while idle |
+| `keep_saved_mesh` | `True` | Keep the saved mesh loaded while the printer is idle, so zMod 1.7.8's `START_PRINT` does not build its own mesh. Loads only a mesh that matches `printer.cfg`, and only when no mesh is loaded |
 | `saved_max_spread` | 0.15 mm | Saved mesh: probe a fresh KAMP mesh if the 5 points disagree by more than this |
 | `auto_kamp_points` | 16 | `AUTO`: the largest KAMP mesh, in points, before the saved mesh is used |
 | `check` | `OFF` | `OFF` (mesh only), `AREA` (re-probe 5 points) or `ALL` (every point) |
@@ -688,13 +688,15 @@ zMod 1.7.7 (1 December 2026) moves the AD5X and AD5M to Klipper 14. **Not yet ru
 
 zMod 1.7.8 removed `SKIP_LEVELING` from `START_PRINT` (it is already gone in later 1.7.7 development builds). Its `START_PRINT` now probes a full mesh whenever no mesh is loaded, at print temperature, before Auto Trim starts, and stores it as `auto`. Auto Trim clears the mesh at the end of every print, so with the old start line this happened on every print, and the mesh zMod stored replaced your saved `auto` mesh for the session.
 
-The fix is one word on the `START_PRINT` line, `MESH=auto`:
+From 3.9.20 the usual start line is enough on every zMod version:
 ```
-START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True MESH=auto
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
 ```
-zMod then loads your saved mesh (`No need for leveling. Loaded profile: auto`) instead of probing, and Auto Trim takes over as before. It needs a saved mesh; make one once with `AUTO_TRIM_MESH_CALIBRATE BED=60` (your bed temperature). On zMod 1.7.7 and older, `SKIP_LEVELING=True` keeps working and the extra `MESH=auto` only loads the mesh. If you changed `saved_profile`, use that name.
+Auto Trim keeps your saved mesh (`saved_profile`, `auto` unless you changed it) loaded whenever the printer is idle: about 5 s after Klipper starts, and about 5 s after each print ends (zMod unloads the print's mesh then). zMod's `START_PRINT` finds a mesh loaded (`No need for leveling. Loaded profile: auto`) and skips its own; Auto Trim then clears it and meshes as before. It loads only a mesh that matches the one in `printer.cfg` and only when no mesh is loaded, so it never loads a mesh zMod built. It needs a saved mesh: make one once with `AUTO_TRIM_MESH_CALIBRATE BED=60` (your bed temperature). `keep_saved_mesh: False` turns it off.
 
-From 3.9.19 Auto Trim tells which case it found: the start line needs `MESH=auto`, there is no saved mesh to load, or the saved mesh was replaced in this session. It compares the `auto` mesh in memory with the one in `printer.cfg`; a replaced one is not used by `MESH=SAVED` or `MESH=AUTO` (they use a KAMP mesh for that print).
+`MESH=auto` on `START_PRINT` (zMod's option: load that saved mesh) also works and covers a print started within a few seconds of a restart, but is not needed.
+
+If zMod does probe its own mesh, Auto Trim says so once, as an info line in the console (no error pop-up), until Klipper restarts. It compares the mesh in memory with the one in `printer.cfg`; a mesh zMod built under the saved name is not used by `MESH=SAVED` or `MESH=AUTO` (they use a KAMP mesh for that print).
 
 ## Shape mesh addon (optional)
 
