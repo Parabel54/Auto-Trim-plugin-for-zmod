@@ -295,7 +295,7 @@ AUTO_TRIM_MESH_CALIBRATE BED=60
 ```
 Use the bed temperature you print at. This measures how long your bed takes to settle (see [Bed heat soak](#bed-heat-soak)), then probes a full mesh once it has settled, saves it as `auto` and keeps it with `SAVE_CONFIG` (Klipper restarts). Or by hand: heat the bed to your printing temperature and let it settle for several minutes, run a full bed leveling from the zMod menu or `AUTO_FULL_BED_LEVEL` (saved as `auto`), then `SAVE_CONFIG`.
 
-Save a new mesh after changing plates or re-levelling the bed screws. `saved_profile` selects a different profile name.
+Save a new mesh after changing plates or re-levelling the bed screws. To use a different saved mesh, for example one per build plate, run `AUTO_TRIM_SAVED_MESH NAME=<profile>` (or set `saved_profile` in `auto_trim.cfg`); `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and the saved meshes there are.
 
 ### AUTO
 
@@ -571,6 +571,7 @@ Run these in the Fluidd or Mainsail console.
 | `AUTO_TRIM_SET MATERIAL=<type> TRIM=<value>` | Sets the adjustment of one filament by hand (not PLA: use `CALIBRATION=` for that) | `AUTO_TRIM_SET MATERIAL=PETG TRIM=0.03` |
 | `AUTO_TRIM_SOAK_CALIBRATE BED=<C>` | Measures how long your bed takes to settle, from a cold bed | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
 | `AUTO_TRIM_MESH_CALIBRATE BED=<C>` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED`, `MESH=AUTO` and `MESH=SHAPE` | `AUTO_TRIM_MESH_CALIBRATE BED=60` |
+| `AUTO_TRIM_SAVED_MESH [NAME=<profile>] [RESET=1]` | Shows or picks the saved mesh used by `MESH=SAVED`, `AUTO` and `SHAPE`, saved to by `AUTO_TRIM_MESH_CALIBRATE`, and kept loaded while idle. Kept across restarts; `RESET=1` goes back to `saved_profile` | `AUTO_TRIM_SAVED_MESH NAME=pei` |
 | `AUTO_TRIM_SOAK_ABORT` | Stops a running soak calibration | `AUTO_TRIM_SOAK_ABORT` |
 | `AUTO_TRIM_SHAPE_MESH` | With the [shape mesh addon](#shape-mesh-addon-optional): a mesh probing only the grid points near the parts (`MESH=SHAPE` runs it) | `AUTO_TRIM_SHAPE_MESH PROFILE=auto` |
 

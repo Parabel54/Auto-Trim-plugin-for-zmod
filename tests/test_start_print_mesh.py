@@ -33,7 +33,7 @@ def state_for(memory=None, config=None, loaded='', start=None, overrides=None):
     state.update(save_variables={'variables': OK_VARS}, configfile={'settings': settings},
                  bed_mesh={'profiles': {'auto': {'points': memory}} if memory is not None else {}, 'profile_name': loaded},
                  gcode={'commands': COMMANDS}, exclude_object={'objects': WHOLE_BED},
-                 toolhead={'estimated_print_time': 100.0})
+                 toolhead={'estimated_print_time': 100.0}, print_stats={'state': 'standby'})
     return state
 
 
@@ -139,6 +139,57 @@ class KeepSavedMeshTests(unittest.TestCase):
         st['bed_mesh']['profiles'] = {'pei': {'points': SAVED}}
         st['configfile']['settings']['bed_mesh pei'] = {'points': tuple(tuple(r) for r in SAVED)}
         self.assertIn('BED_MESH_PROFILE LOAD=pei', render('_AUTO_TRIM_KEEP_MESH', st))
+
+
+def with_choice(state, name, saved=('auto', 'pei')):
+    """trim_saved_mesh set by AUTO_TRIM_SAVED_MESH; saved: the meshes in printer.cfg."""
+    state['save_variables']['variables'] = dict(OK_VARS, trim_saved_mesh=name)
+    for n in saved:
+        state['configfile']['settings']['bed_mesh ' + n] = {'points': tuple(tuple(r) for r in SAVED)}
+        state['bed_mesh']['profiles'][n] = {'points': SAVED}
+    return state
+
+
+class SavedMeshChoiceTests(unittest.TestCase):
+    def cmd(self, state, **params):
+        return render('AUTO_TRIM_SAVED_MESH', state, {k: str(v) for k, v in params.items()})
+
+    def test_shows_the_current_choice_and_the_saved_meshes(self):
+        out = self.cmd(with_choice(state_for(), ''))
+        self.assertIn("saved mesh 'auto' (saved_profile in auto_trim.cfg)", out)
+        self.assertIn('Saved meshes: auto, pei', out)
+
+    def test_name_is_stored_and_the_old_kept_mesh_swapped(self):
+        st = with_choice(state_for(loaded='auto'), '')
+        out = self.cmd(st, NAME='pei')
+        self.assertIn("""SAVE_VARIABLE VARIABLE=trim_saved_mesh VALUE='"pei"'""", out)
+        self.assertIn('BED_MESH_CLEAR', out)
+        self.assertIn('_AUTO_TRIM_KEEP_MESH', out)
+        self.assertIn("saved mesh is now 'pei'", out)
+
+    def test_a_name_not_saved_yet_warns(self):
+        out = self.cmd(with_choice(state_for(), ''), NAME='textured')
+        self.assertIn('PREFIX="!!"', out)
+        self.assertIn('AUTO_TRIM_MESH_CALIBRATE', out)
+
+    def test_bad_names_and_printing_are_refused(self):
+        with self.assertRaises(Raised):
+            self.cmd(with_choice(state_for(), ''), NAME='my mesh!')
+        st = with_choice(state_for(), '')
+        st['print_stats'] = {'state': 'printing'}
+        with self.assertRaises(Raised):
+            self.cmd(st, NAME='pei')
+
+    def test_reset_goes_back_to_saved_profile(self):
+        out = self.cmd(with_choice(state_for(), 'pei'), RESET=1)
+        self.assertIn("""SAVE_VARIABLE VARIABLE=trim_saved_mesh VALUE='""'""", out)
+        self.assertIn("saved mesh is now 'auto'", out)
+
+    def test_the_choice_is_what_gets_kept_loaded_and_used(self):
+        st = with_choice(state_for(), 'pei')
+        self.assertIn('BED_MESH_PROFILE LOAD=pei', render('_AUTO_TRIM_KEEP_MESH', st))
+        out = render('AUTO_TRIM_PREPARE', st, {'MATERIAL': 'PETG', 'MESH': 'SAVED'})
+        self.assertIn('BED_MESH_PROFILE LOAD=pei', out)
 
 
 if __name__ == '__main__':

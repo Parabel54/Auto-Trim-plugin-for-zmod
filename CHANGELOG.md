@@ -3,6 +3,11 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.21] - 2026-12-09
+
+### Added
+- `AUTO_TRIM_SAVED_MESH`: on its own, shows which saved mesh Auto Trim uses, whether it is loaded, and the saved meshes in `printer.cfg`. `NAME=<profile>` picks another without editing `auto_trim.cfg` (kept in `variables.cfg` as `trim_saved_mesh`, so it survives restarts); `RESET=1` goes back to `saved_profile`. The choice is used by `MESH=SAVED`, `AUTO` and `SHAPE`, by `AUTO_TRIM_MESH_CALIBRATE` (which saves to it) and by `keep_saved_mesh`, which swaps the loaded mesh to the new one straight away.
+
 ## [3.9.20] - 2026-12-09
 
 ### Changed
