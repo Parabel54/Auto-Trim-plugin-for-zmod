@@ -3,6 +3,17 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.19] - 2026-12-08
+
+### Fixed
+- zMod 1.7.8 (and later 1.7.7 development builds) removed `SKIP_LEVELING` from `START_PRINT`. With the recommended start line, zMod then probed a full mesh at print temperature on every print before Auto Trim started (about 5 minutes on a 5 x 5 grid), and Auto Trim's warning wrongly said the line lacked `SKIP_LEVELING=True`. The mesh zMod stored as `auto` also replaced the saved `auto` mesh for the session, so `MESH=AUTO` and `MESH=SAVED` loaded zMod's hot mesh as if it were the saved one.
+- The start line is now `START_PRINT ... SKIP_LEVELING=True MESH=auto`: `MESH=auto` (zMod's option) makes zMod load the saved mesh instead of probing; `SKIP_LEVELING=True` still covers zMod 1.7.7 and older.
+- `AUTO_TRIM_PREPARE` checks whether this zMod's `START_PRINT` still has `SKIP_LEVELING` and says what to change: add `MESH=auto`, or save a mesh with `AUTO_TRIM_MESH_CALIBRATE` when there is none to load.
+- A saved mesh that differs from the one in `printer.cfg` (replaced in this session) is no longer used by `MESH=AUTO` or `MESH=SAVED`: the print uses a KAMP mesh, with a notice. `MESH=SHAPE` continues and says which base it filled from.
+
+### Added
+- `tests/test_start_print_mesh.py`: the notices and mesh choice on old and new zMod, with a saved, missing or replaced mesh.
+
 ## [3.9.18] - 2026-12-01
 
 ### Changed
