@@ -1,0 +1,49 @@
+# Publishes a release when the version in auto_trim.cfg changes on main:
+# tag vX.Y.Z on that commit, release "Auto Trim X.Y.Z" with that version's
+# CHANGELOG.md section as the notes, then the zips (Release assets workflow).
+# A version with -beta is marked prerelease. Does nothing if the tag exists.
+# By hand: Actions > Publish release > Run workflow.
+name: Publish release
+on:
+  push:
+    branches: [main]
+    paths: [auto_trim.cfg]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: v
+        run: |
+          set -eu
+          V=$(sed -n 's/^variable_version: *"\([^"]*\)".*/\1/p' auto_trim.cfg | head -1)
+          [ -n "$V" ] || { echo "no variable_version in auto_trim.cfg"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then
+            echo "exists=1" >> "$GITHUB_OUTPUT"; echo "v$V already released"
+          else
+            echo "exists=0" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create the release
+        if: steps.v.outputs.exists == '0'
+        run: |
+          set -eu
+          V="${{ steps.v.outputs.version }}"
+          awk -v v="$V" '
+            index($0, "## [" v "]") == 1 {f=1; next}
+            f && /^## \[/ {exit}
+            f {print}' CHANGELOG.md > notes.md
+          { echo 'Install: replace `auto_trim.cfg` in `mod_data/` and run `RESTART`.'; echo; cat notes.md; } > body.md
+          PRE=""
+          case "$V" in *-*) PRE="--prerelease";; esac
+          gh release create "v$V" --target "$GITHUB_SHA" --title "Auto Trim $V" --notes-file body.md $PRE
+      - name: Attach the zips
+        if: steps.v.outputs.exists == '0'
+        run: gh workflow run release-assets.yml --ref main -f tag="v${{ steps.v.outputs.version }}"
