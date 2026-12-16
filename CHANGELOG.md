@@ -3,6 +3,15 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.22] - 2026-12-16
+
+### Changed
+- No more notices about zMod's `START_PRINT` line (`SKIP_LEVELING`, `MESH=`, `FORCE_KAMP`/`FORCE_LEVELING`, zMod probing its own mesh). Auto Trim meshes after `START_PRINT` either way, and from 3.9.20 it keeps the saved mesh loaded so zMod 1.7.8 skips its own. A mesh zMod built is still not used as the saved mesh.
+- Every rubber wipe is zMod's full wipe (three knocks at the chute, then the fast and slow passes over the rubber). The gentle `SOFT` wipe and the `rubber_wipe` setting are removed; `RUBBER_WIPE=` on `AUTO_TRIM_PREPARE` is ignored.
+
+### Added
+- `wipe_count` (default `1`, 1 to 10): how many full passes over the rubber each wipe makes, for every wipe (after the purge, while cooling, at probing temperature, after the reheat). `WIPE_COUNT=` on `AUTO_TRIM_PREPARE` sets it for one print. The 2 mm retraction is made once per wipe, so the filament pushed back at the reheat does not change.
+
 ## [3.9.21] - 2026-12-09
 
 ### Added

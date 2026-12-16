@@ -62,56 +62,61 @@ def preparing(out):
 
 
 class StartPrintNoticeTests(unittest.TestCase):
-    def test_no_error_popups_for_the_start_line(self):
-        for start in (OLD_START, NEW_START, dict(NEW_START, zforce_leveling=True)):
-            out = prepare(start, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'AUTO'})
-            self.assertEqual(lines(out, '!!'), [], start)
+    """3.9.22: no notices at all about zMod's START_PRINT line."""
+    CASES = [(OLD_START, ZMOD_HOT, SAVED), (dict(OLD_START, zskip_leveling=True), SAVED, SAVED),
+             (NEW_START, ZMOD_HOT, SAVED), (NEW_START, ZMOD_HOT, None), (NEW_START, SAVED, SAVED),
+             (dict(NEW_START, zforce_leveling=True), SAVED, SAVED), (dict(NEW_START, zmesh='auto'), SAVED, SAVED)]
 
-    def test_old_zmod_with_skip_leveling_says_nothing(self):
-        out = prepare(dict(OLD_START, zskip_leveling=True), memory=SAVED, config=SAVED, params={'MESH': 'AUTO'})
-        self.assertEqual(start_notes(out), [])
-        self.assertIn('SAVED mesh', preparing(out))
+    def test_never_a_start_print_notice(self):
+        for start, memory, config in self.CASES:
+            for mesh in ('KAMP', 'AUTO', 'SAVED', 'SHAPE'):
+                out = prepare(start, memory=memory, config=config, params={'MESH': mesh})
+                said = lines(out, '!!') + lines(out, 'info')
+                for word in ('SKIP_LEVELING', 'START_PRINT', 'FORCE_', 'probed its own mesh'):
+                    self.assertFalse(any(word in l for l in said), (start, mesh, said))
 
-    def test_the_kept_saved_mesh_means_no_notice_on_new_zmod(self):
-        # Auto Trim loaded the saved mesh while idle, zMod found it loaded: memory == printer.cfg
+    def test_the_kept_saved_mesh_is_used(self):
         out = prepare(NEW_START, memory=[list(r) for r in SAVED], config=SAVED, params={'MESH': 'AUTO'})
-        self.assertEqual(start_notes(out), [])
         self.assertIn('SAVED mesh', preparing(out))
 
-    def test_zmod_probed_over_the_saved_mesh(self):
+    def test_a_mesh_zmod_built_is_still_not_used(self):
         out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'AUTO'})
-        notes = start_notes(out)
-        self.assertEqual(len(notes), 1, notes)
-        self.assertIn('probed its own mesh first', notes[0])
-        self.assertIn('SET_GCODE_VARIABLE MACRO=AUTO_TRIM VARIABLE=start_notice VALUE=True', out)
         self.assertIn('KAMP mesh', preparing(out))
-        self.assertTrue(any('not used for this print' in l for l in lines(out, 'info')))
-
-    def test_once_per_klipper_start(self):
-        out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'AUTO'},
-                      overrides={'AUTO_TRIM': {'start_notice': True}})
-        self.assertEqual(start_notes(out), [])
-        self.assertNotIn('VARIABLE=start_notice', out)
-
-    def test_no_saved_mesh_says_to_save_one(self):
-        out = prepare(NEW_START, memory=ZMOD_HOT, config=None, params={'MESH': 'KAMP'})
-        notes = start_notes(out)
-        self.assertTrue(notes and 'no saved mesh' in notes[0] and 'AUTO_TRIM_MESH_CALIBRATE BED=70' in notes[0], notes)
-
-    def test_old_zmod_without_skip_leveling_is_reported_only_if_it_meshed(self):
-        self.assertTrue(start_notes(prepare(OLD_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'KAMP'})))
-        self.assertEqual(start_notes(prepare(OLD_START, memory=SAVED, config=SAVED, params={'MESH': 'KAMP'})), [])
-
-    def test_force_flags_are_reported(self):
-        out = prepare(dict(NEW_START, zforce_leveling=True), memory=SAVED, config=SAVED, params={'MESH': 'KAMP'})
-        self.assertTrue(any('FORCE_KAMP or FORCE_LEVELING' in n for n in start_notes(out)))
-
-    def test_replaced_mesh_turns_saved_into_kamp_and_shape_keeps_going(self):
+        self.assertNotIn('BED_MESH_PROFILE LOAD=auto', out)
         out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'SAVED'})
         self.assertIn('KAMP mesh (SAVED: the saved mesh was replaced in this session)', preparing(out))
-        out = prepare(NEW_START, memory=ZMOD_HOT, config=SAVED, params={'MESH': 'SHAPE'})
-        self.assertIn('AUTO_TRIM_SHAPE_MESH PROFILE=auto', out)
-        self.assertTrue(any('shape mesh base' in l for l in lines(out, 'info')))
+
+
+class RubberWipeTests(unittest.TestCase):
+    """3.9.22: every wipe is zMod's full wipe, wipe_count passes, 2 mm retraction once."""
+    CLIENT = {'custom_park_x': 90.0, 'custom_park_y': 230.0, 'max_y': 220.0, 'max_x': 220.0}
+
+    def wipe(self, count=None, setting=1):
+        st = state_for(overrides={'AUTO_TRIM_PREPARE': {'wipe_count': setting}})
+        st['gcode_macro _CLIENT_VARIABLE'] = dict(self.CLIENT)
+        st['toolhead'] = {'max_velocity': 500.0, 'max_accel': 12000.0}
+        return render('_AUTO_TRIM_RUBBER_WIPE', st, {'COUNT': str(count)} if count is not None else {})
+
+    def test_full_wipe_with_knocks_and_fast_passes(self):
+        out = self.wipe()
+        self.assertEqual(out.count('F5000'), 6)          # three knocks at the chute
+        self.assertEqual(out.count('X80 F22000'), 3)     # fast passes
+        self.assertEqual(out.count('G1 E-2 F350'), 1)
+        self.assertIn('SET_VELOCITY_LIMIT VELOCITY=500.0 ACCEL=12000.0', out)
+
+    def test_wipe_count_setting_repeats_the_passes_and_retracts_once(self):
+        out = self.wipe(setting=3)
+        self.assertEqual(out.count('X80 F22000'), 9)
+        self.assertEqual(out.count('X81 F6000'), 9)
+        self.assertEqual(out.count('F5000'), 6)
+        self.assertEqual(out.count('G1 E-2 F350'), 1)
+
+    def test_every_wipe_uses_the_one_setting(self):
+        cfg = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'auto_trim.cfg')).read()
+        calls = [l.strip() for l in cfg.splitlines() if l.strip().startswith('_AUTO_TRIM_RUBBER_WIPE')]
+        self.assertTrue(calls)
+        self.assertTrue(all(c == '_AUTO_TRIM_RUBBER_WIPE COUNT={wipe_n}' for c in calls), calls)
+        self.assertNotIn('rubber_wipe', cfg)
 
 
 class KeepSavedMeshTests(unittest.TestCase):

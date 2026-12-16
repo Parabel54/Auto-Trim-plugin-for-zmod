@@ -470,13 +470,9 @@ The nozzle is purged and cleaned at the trash chute, then cooled there before pr
 | `COOL_WIPE_STEP=25` | 220, 195, 170, 145, 121 C | Stringy filaments that ooze a lot while cooling |
 | `COOL_WIPE_STEP=0` | 220, 121 C only | Filaments that barely ooze; the shortest start |
 
-**How it wipes** (`rubber_wipe`):
-- `SOFT` (default): zMod's own wipe, three knocks at the chute and its slow side-to-side pass over the rubber, without the fast shaking. Gentle on the nozzle and the pad.
-- `STOCK`: zMod's full wipe, including the fast shaking. Stronger cleaning, more wear on the pad.
+**How it wipes:** every wipe is zMod's full rubber wipe: three knocks at the chute, then the fast and slow side-to-side passes over the rubber. `wipe_count` (default `1`) sets how many times each wipe goes over the rubber, for every wipe Auto Trim does: after the purge, while cooling, at probing temperature and after the reheat. For example `variable_wipe_count: 2` in `auto_trim.cfg` makes every wipe two full passes.
 
-`COOL_WIPE_STEP=25 RUBBER_WIPE=STOCK` gives the wipes of Auto Trim 3.9.4 and earlier.
-
-**Filament at the tip:** every wipe pulls the filament back 2 mm, so it cannot drip. When the nozzle is reheated before printing, Auto Trim pushes back all of it (the 3 mm retracted after the purge, plus 2 mm per wipe), so the purge line starts with filament at the tip. With the defaults that is 11 mm.
+**Filament at the tip:** every wipe pulls the filament back 2 mm, once, whatever the `wipe_count`, so it cannot drip. When the nozzle is reheated before printing, Auto Trim pushes back all of it (the 3 mm retracted after the purge, plus 2 mm per wipe), so the purge line starts with filament at the tip. With the defaults that is 11 mm.
 
 Before every move to the chute, the nozzle first rises to Z 20, as zMod does, so it never travels low over the bed.
 
@@ -531,9 +527,6 @@ Auto Trim stops the print before printing starts, so nothing is damaged, and the
 
 **Notices** (lines starting `!!`, which do not stop the print):
 - `drift is 0.15 mm away from its learned value` (with `CHECK=AREA`): the bed check found a bigger change than usual for this filament. Expected after swapping or moving the plate; otherwise check that it is clean.
-- `START_PRINT should have SKIP_LEVELING=True`: your start G-code is out of date. The print works but takes longer. Update it as in [Installation](#5-set-up-orcaslicer).
-- `zMod's START_PRINT probed its own mesh first, because no mesh was loaded when the print started` (info, once until Klipper restarts): zMod 1.7.8 has no `SKIP_LEVELING`, and the print started before Auto Trim had loaded the saved mesh (within 5 s of the printer going idle, and after Klipper starts). For that print, `MESH=SAVED` and `MESH=AUTO` use a KAMP mesh; `MESH=SHAPE` fills from zMod's mesh.
-- `printer.cfg has no saved mesh 'auto', so zMod's START_PRINT probed its own mesh first` (info, once until Klipper restarts): run `AUTO_TRIM_MESH_CALIBRATE BED=<your bed temperature>` once. Auto Trim then keeps that mesh loaded between prints.
 - `no labelled objects, so KAMP cannot size the mesh to the print`: Label objects is off and zMod found no print area, so the whole bed is measured. Turn Label objects on.
 - `no room for a purge line outside the print area`: your parts fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 
@@ -592,7 +585,7 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift. About 35 to 40 seconds longer |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
 | `COOL_WIPE_STEP=70` | AD5X: wipe every this many degrees while the nozzle cools; 0 = only after the purge and at probing temperature |
-| `RUBBER_WIPE=SOFT` | AD5X: zMod's gentle wipe (default); `STOCK` for its full wipe |
+| `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print (default `wipe_count`) |
 | `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X |
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
@@ -642,7 +635,7 @@ In `AUTO_TRIM_PREPARE`:
 | `soak_cal_max` | 2700 s | `SOAK=AUTO` with a calibration: the longest soak taken from it |
 | `clean` | `AUTO` | `AUTO` (trash chute on the AD5X, zMod's clean on the AD5M and AD5M Pro), `TRASH` or `ZMOD` |
 | `cool_wipe_step` | 70 C | AD5X: wipe every this many degrees while the nozzle cools |
-| `rubber_wipe` | `SOFT` | AD5X: `SOFT` (zMod's gentle wipe) or `STOCK` (its full wipe) |
+| `wipe_count` | `1` | AD5X: how many full passes over the rubber each wipe makes, for every wipe (1 to 10) |
 | `zmod_preclean` | `SKIP` | AD5X: `SKIP` zMod's pre-clean inside `START_PRINT`, or `KEEP` it. `KEEP` runs a copy of zMod 1.7's sequence, so check it after a zMod update |
 | `restore_tip` | automatic | Filament pushed back to the tip after the purge retraction, in mm: 3 on the AD5X, 0 on the AD5M. The wipes' retraction is added to it |
 | `purge` | on | Draw the purge line |
@@ -697,7 +690,7 @@ Auto Trim keeps your saved mesh (`saved_profile`, `auto` unless you changed it) 
 
 `MESH=auto` on `START_PRINT` (zMod's option: load that saved mesh) also works and covers a print started within a few seconds of a restart, but is not needed.
 
-If zMod does probe its own mesh, Auto Trim says so once, as an info line in the console (no error pop-up), until Klipper restarts. It compares the mesh in memory with the one in `printer.cfg`; a mesh zMod built under the saved name is not used by `MESH=SAVED` or `MESH=AUTO` (they use a KAMP mesh for that print).
+If zMod does probe its own mesh (a print started within a few seconds of a restart), Auto Trim says nothing about it from 3.9.22 and carries on; a mesh zMod built under the saved name is not used by `MESH=SAVED` or `MESH=AUTO` (they use a KAMP mesh for that print).
 
 ## Shape mesh addon (optional)
 
