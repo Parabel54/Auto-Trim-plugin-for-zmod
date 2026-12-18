@@ -31,6 +31,7 @@ Forge-X edition, version 1.5.1 (2026-12-17). Release history: [CHANGELOG.md](CHA
    - [Mesh checks](#mesh-checks)
    - [Optional bed check](#optional-bed-check)
    - [Denser mesh](#denser-mesh)
+   - [Following the mesh more closely](#following-the-mesh-more-closely)
 8. [Probe speed](#probe-speed)
 9. [Bed heat soak](#bed-heat-soak)
    - [How SOAK=AUTO decides](#how-soakauto-decides)
@@ -388,6 +389,39 @@ probe_count: 7, 7
 More points take longer: 49 points take about twice as long as 25. KAMP uses the closer spacing too, so large models get more points while small models still need only a few.
 
 For a dense saved mesh only (not for every print), `AUTO_TRIM_MESH_CALIBRATE BED=60 PROBE_COUNT=9,9` measures that grid once and saves it; `PROBE_COUNT` takes 3 to 41 points per axis. For 9 points per axis or more it keeps Klipper's interpolation at most 41 points per axis (saved with the profile).
+
+### Following the mesh more closely
+
+Klipper's mesh compensation is already at full strength on Forge-X: its AD5M configuration has no fading (`fade_end` is not set), so every layer follows the mesh, not only the first ones. There is no setting that makes it correct more than the bed measured, and that would only trade one error for the opposite one. What can be changed is how closely the nozzle tracks the mesh along moves, and how detailed the mesh is.
+
+Forge-X runs Flashforge's own Klipper (with Forge-X's patches), not a current Klipper, so not every Klipper setting may be there. The settings below are long-standing Klipper `[bed_mesh]` options, and Forge-X's own configuration sets two of them (`move_check_distance` and `bicubic_tension`).
+
+**Detail of the mesh.** Compensation can only follow what was measured. A denser mesh ([Denser mesh](#denser-mesh)) gives it more to follow. This usually matters most.
+
+**Corrections along each move.** Klipper does not change Z continuously along a move: it checks the mesh every `move_check_distance` mm and splits the move when the height has changed by `split_delta_z` mm or more. Forge-X's AD5M configuration raises `move_check_distance` from Klipper's default of 5 mm to 8 mm, so a long first-layer line can cut across a dip or a rise. Lowering it to 5 mm, and `split_delta_z` to 0.01 mm, makes the nozzle follow the mesh more closely along each line.
+
+**Curvier interpolation.** Between probe points Klipper interpolates the mesh with bicubic curves. `bicubic_tension` (0.2 on Forge-X) sets how sharply the curves bend between points: higher values follow the measured points' changes more closely, and can overshoot a little, mostly at the edges of the mesh. 0.3 to 0.4 is a reasonable range to try.
+
+Add them to the `[bed_mesh]` section of `user.cfg` (add the section if it is not there), then `RESTART`:
+```
+[bed_mesh]
+move_check_distance: 5
+split_delta_z: 0.01
+bicubic_tension: 0.3
+```
+
+| Setting | Forge-X AD5M | Klipper's limits | What it does |
+|---|---|---|---|
+| `move_check_distance` | 8 mm | 3 mm or more | How often along a move the mesh height is checked. Smaller follows the mesh more closely |
+| `split_delta_z` | 0.025 mm (Klipper's default) | 0.01 mm or more | The height change that splits a move. Smaller splits more often |
+| `bicubic_tension` | 0.2 | 0 to 2 | How sharply the interpolated mesh bends between points |
+
+Things to know:
+- **Check that Klipper accepted them.** After the `RESTART`, look at the console: if Flashforge's Klipper does not know an option, it stops with an error naming it (for example `Option 'split_delta_z' in section 'bed_mesh' is not valid`). Remove that line and `RESTART` again.
+- **More work for the printer.** Smaller `move_check_distance` and `split_delta_z` mean more, shorter moves on the first layers. A printer that is short of time for them stops with `MCU 'mcu' shutdown: Timer too close`. Go to 5 mm first, and only lower it further after a few clean prints.
+- **`bicubic_tension` only applies where Klipper interpolates.** It needs `algorithm: bicubic` (Forge-X's default) and `mesh_pps` above 0 (Forge-X uses 3). A saved mesh with interpolation off is used as measured.
+- **Saved meshes keep their own tension.** It is stored with each profile, so a saved mesh (`MESH=SAVED`, `MESH=AUTO`) uses the tension it was saved with until you save it again with `AUTO_TRIM_MESH_CALIBRATE`. KAMP meshes use the current setting.
+- **Check the first layer afterwards.** These change how the nozzle follows the bed, not the offset. If the first layer looks different, babystep; Auto Trim learns the correction as usual.
 
 ## Probe speed
 
