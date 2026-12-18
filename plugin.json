@@ -1,0 +1,9 @@
+{
+  "name": "auto_trim",
+  "description": "Per-filament, per-nozzle first-layer Z offset that learns from first-layer babysteps",
+  "version": "2.0.0",
+  "author": "Parabel54",
+  "url": "https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim",
+  "requires_os": "1.13",
+  "hosts": ["klippy", "kiln-host"]
+}
