@@ -33,17 +33,19 @@ class Fixture:
         cfg = dict(x_count=counts[0], y_count=counts[1], mesh_x_pps=2, mesh_y_pps=2, algo='bicubic', tension=.2)
         bmc = S(mesh_config=dict(cfg), orig_config=dict(cfg, mesh_min=mesh_min, mesh_max=mesh_max),
                 probe_mgr=S(get_zero_ref_mode=lambda: bed_mesh.ZrefMode.DISABLED))
-        self.bed_mesh = S(bmc=bmc, pmgr=S(get_profiles=lambda: profiles or {}), set_mesh=self._set)
+        self.saved = []
+        self.bed_mesh = S(bmc=bmc, pmgr=S(get_profiles=lambda: profiles or {}, save_profile=self._save), set_mesh=self._set)
         objects = dict(gcode=S(register_command=lambda n, f, desc=None: self.commands.__setitem__(n, f),
                                respond_info=self.messages.append, error=RuntimeError),
                        bed_mesh=self.bed_mesh,
                        toolhead=S(wait_moves=lambda: self.events.append('wait_moves')),
                        exclude_object=S(get_status=lambda t: dict(objects=[dict(name='o%d' % i, polygon=[list(p) for p in poly]) for i, poly in enumerate(polygons)])))
         printer = S(lookup_object=lambda n, d=None: objects.get(n, d), get_reactor=lambda: S(monotonic=lambda: 0.))
-        config = S(get_printer=lambda: printer, getfloat=lambda n, d, **k: d, get=lambda n, d=None: d,
+        config = S(get_printer=lambda: printer, getfloat=lambda n, d, **k: d, get=lambda n, d=None: d, getboolean=lambda n, d=None: d,
                    getsection=lambda n: S(getfloat=lambda o, d, **k: d), get_name=lambda: 'auto_trim_shape_mesh')
         self.module = sm.ShapeMesh(config)
     def _set(self, mesh): self.active = mesh; self.events.append('set_mesh')
+    def _save(self, name): self.saved.append((name, self.active)); self.events.append('save_profile')
     def run(self, surface, **params):
         fakeprobe.SURFACE['fn'] = surface; fakeprobe.SURFACE['log'] = []
         cmd = Cmd(**params); self.commands['AUTO_TRIM_SHAPE_MESH'](cmd)
@@ -148,8 +150,10 @@ class ShapeMeshTests(unittest.TestCase):
         f.module.helper.finalize_callback = spy
         f.run(bed_shape)
         self.assertEqual(built_in_finalize, [False])
-        self.assertEqual(f.events, ['wait_moves', 'set_mesh'])
+        self.assertEqual(f.events, ['wait_moves', 'set_mesh', 'save_profile'])
         self.assertIsNotNone(f.active)
+        # 1.2.1: saved as a profile of the session, like Klipper's BED_MESH_CALIBRATE
+        self.assertEqual(f.saved, [('shape', f.active)])
 
     def test_serpentine_order(self):
         order = sm.serpentine([0, 1, 2, 3, 4, 5, 6, 7, 8], 3)
@@ -177,6 +181,31 @@ class ShapeMeshTests(unittest.TestCase):
         pts = [(x, y, 0.1 + 0.002 * x - 0.001 * y) for x in (0, 50, 100) for y in (0, 70)]
         a, b, c = sm.fit_plane(pts)
         self.assertAlmostEqual(a, .1, 6); self.assertAlmostEqual(b, .002, 6); self.assertAlmostEqual(c, -.001, 6)
+
+class ProfileRoundTripTests(unittest.TestCase):
+    """1.2.1: the shape mesh saved with Klipper's own ProfileManager loads back by name."""
+
+    def test_saved_shape_mesh_loads_back(self):
+        f = Fixture([user_polygon()], dict(auto=full_profile(bed_shape)))
+        f.run(bed_shape)
+        mesh = f.active
+        store = {}
+        pm = bed_mesh.ProfileManager.__new__(bed_mesh.ProfileManager)
+        loaded = []
+        pm.name = 'bed_mesh'
+        pm.profiles = {}
+        pm.gcode = S(respond_info=lambda m: None, error=RuntimeError)
+        pm.printer = S(lookup_object=lambda n, d=None: S(set=lambda sec, k, v: store.setdefault(sec, {}).__setitem__(k, v)))
+        pm.bedmesh = S(get_mesh=lambda: mesh, update_status=lambda: None, set_mesh=loaded.append)
+        pm.save_profile('shape')
+        self.assertIn('bed_mesh shape', store)
+        pm.load_profile('shape')
+        back = loaded[0]
+        self.assertEqual(back.get_profile_name(), 'shape')
+        for x, y in ((50., 60.), (120., 150.), (180., 40.)):
+            if mesh.mesh_x_min <= x <= mesh.mesh_x_max and mesh.mesh_y_min <= y <= mesh.mesh_y_max:
+                self.assertAlmostEqual(back.calc_z(x, y), mesh.calc_z(x, y), places=6)
+
 
 if __name__ == '__main__':
     unittest.main()

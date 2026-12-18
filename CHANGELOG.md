@@ -3,6 +3,11 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.24] - 2026-12-17
+
+### Fixed
+- Shape mesh addon 1.2.1: the `MESH=SHAPE` mesh is now also saved as a bed mesh profile for the session (`shape`), as Klipper's own `BED_MESH_CALIBRATE` and KAMP do. It was applied before, but was in no profile, so screens, Fluidd, Mainsail and macros that look the loaded mesh up by name saw no mesh loaded. `save_profile: False` in `auto_trim_shape_mesh.cfg` turns it off. To update: upload the new `auto_trim_shape_mesh` folder, rerun its installer and reboot. `auto_trim.cfg` itself is unchanged apart from the version.
+
 ## [3.9.23] - 2026-12-17
 
 ### Changed

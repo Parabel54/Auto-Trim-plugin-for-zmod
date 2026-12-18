@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.23 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
+Version 3.9.24 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
 
 ## Contents
 
@@ -778,7 +778,7 @@ If zMod does probe its own mesh (a print started within a few seconds of a resta
 
 ## Shape mesh addon (optional)
 
-An optional addon for zMod that adds `MESH=SHAPE`: a mesh that probes only the grid points near your parts, instead of every point of the rectangle around them. Auto Trim works exactly as before without it. Use addon 1.2.0 or later (the current version is in its [README](addons/auto_trim_shape_mesh/README.md) and its release zip).
+An optional addon for zMod that adds `MESH=SHAPE`: a mesh that probes only the grid points near your parts, instead of every point of the rectangle around them. Auto Trim works exactly as before without it. Use addon 1.2.1 or later (the current version is in its [README](addons/auto_trim_shape_mesh/README.md) and its release zip).
 
 ### What the addon does
 

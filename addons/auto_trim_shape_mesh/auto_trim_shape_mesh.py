@@ -22,6 +22,12 @@
 # today's probes (offset and tilt), plus a smooth local correction where
 # today's probes differ from the base, fading out away from them.
 #
+# 1.2.1: the finished mesh is also saved as a bed mesh profile for this
+# session (profile_name, 'shape'), as Klipper's own BED_MESH_CALIBRATE and
+# KAMP do. Before, it was active but in no profile, so screens, Fluidd and
+# Mainsail, and macros that reload the loaded mesh by name, did not see a
+# mesh. save_profile: False turns this off.
+#
 # The grid (area and point count) is laid out as Klipper's adaptive mesh does
 # for the same area, and the probing goes through Klipper's ProbePointsHelper,
 # like a normal mesh: the probe's own speed, samples and retries apply, and
@@ -35,7 +41,7 @@ try:
 except ImportError:          # imported outside Klipper (tests)
     bed_mesh_module = probe_module = None
 
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 
 
 def _inside(px, py, poly):
@@ -233,6 +239,7 @@ class ShapeMesh:
         self.base_profile = config.get('base_profile', 'auto')
         self.max_residual = config.getfloat('max_residual', .06, minval=.001, maxval=1.)
         self.profile_name = config.get('profile_name', 'shape')
+        self.save_profile = config.getboolean('save_profile', True)
         # 1.2.0: use the base mesh's grid when it is denser (auto/off), and how
         # far today's local differences reach (mm; 0: half a probe spacing)
         self.dense_output = config.get('dense_output', 'auto').strip().lower()
@@ -369,6 +376,13 @@ class ShapeMesh:
         zmesh = bed_mesh_module.ZMesh(params, self.profile_name)
         zmesh.build_mesh(matrix)
         bed_mesh.set_mesh(zmesh)
+        if self.save_profile:
+            # as Klipper's BED_MESH_CALIBRATE does: the mesh is then a profile
+            # of this session, which screens and macros look the loaded mesh up in
+            try:
+                bed_mesh.pmgr.save_profile(self.profile_name)
+            except Exception:
+                logging.exception('auto_trim_shape_mesh: saving profile %s', self.profile_name)
         filled = (dense['nx'] * dense['ny'] - len(measured)) if dense is not None else len(p['nodes']) - len(measured)
         self.last = dict(version=VERSION, probed=len(measured), points=len(p['nodes']), filled=filled,
                          grid=list(info.pop('grid', (p['nx'], p['ny']))), reach=round(p['reach'], 1), base_profile=p['base'] if base else None,
