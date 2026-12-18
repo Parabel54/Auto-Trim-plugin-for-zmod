@@ -1,0 +1,64 @@
+# Publishes a Kiln OS release when the version in plugin.json changes on the
+# kiln-os-auto-trim branch: tag kiln-vX.Y.Z on that commit, release
+# "Auto Trim for Kiln OS X.Y.Z" with that version's CHANGELOG.md section as the
+# notes and kiln_auto_trim_vX.Y.Z.zip (an auto_trim plugin folder) attached.
+# Marked prerelease and never "latest", so the zMod release stays the latest.
+# Does nothing if the tag exists.
+name: Publish Kiln OS release
+on:
+  push:
+    branches: [kiln-os-auto-trim]
+    paths: [plugin.json, .github/workflows/publish-kiln-release.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: v
+        run: |
+          set -eu
+          V=$(python3 -c "import json; print(json.load(open('plugin.json'))['version'])")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "kiln-v$V" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/kiln-v$V" >/dev/null; then
+            echo "exists=1" >> "$GITHUB_OUTPUT"; echo "kiln-v$V already released"
+          else
+            echo "exists=0" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the zip
+        if: steps.v.outputs.exists == '0'
+        run: |
+          set -eu
+          V="${{ steps.v.outputs.version }}"
+          mkdir -p out/auto_trim
+          cp plugin.json plugin.cfg README.md CHANGELOG.md out/auto_trim/
+          (cd out && zip -rq "../kiln_auto_trim_v${V}.zip" auto_trim)
+          unzip -l "kiln_auto_trim_v${V}.zip"
+      - name: Create the release
+        if: steps.v.outputs.exists == '0'
+        run: |
+          set -eu
+          V="${{ steps.v.outputs.version }}"
+          B="${{ github.server_url }}/${{ github.repository }}"
+          awk -v v="$V" '
+            index($0, "## [" v "]") == 1 {f=1; next}
+            f && /^## \[/ {exit}
+            f {print}' CHANGELOG.md > notes.md
+          {
+            echo "The Kiln OS edition of Auto Trim, from the [kiln-os-auto-trim]($B/tree/kiln-os-auto-trim) branch. For zMod, use the latest v3.9.x release."
+            echo
+            echo "**Install, either way** (full steps in the [README]($B/tree/kiln-os-auto-trim#installation)):"
+            echo "- **Git** (updates with \`UPDATE_PLUGIN NAME=auto_trim\`): \`cd /data/ad5x/plugins && git clone -b kiln-os-auto-trim $B.git auto_trim && chown -R klipper:klipper auto_trim\`"
+            echo "- **Zip:** download \`kiln_auto_trim_v$V.zip\` below and unzip it in \`/data/ad5x/plugins\` (it holds the \`auto_trim\` folder), then \`chown -R klipper:klipper auto_trim\`"
+            echo
+            echo "Then \`ENABLE_PLUGIN NAME=auto_trim\` and set up the OrcaSlicer G-code as the [README]($B/tree/kiln-os-auto-trim#2-set-up-orcaslicer) shows."
+            echo
+            cat notes.md
+          } > body.md
+          gh release create "kiln-v$V" "kiln_auto_trim_v${V}.zip" --target "$GITHUB_SHA" \
+            --title "Auto Trim for Kiln OS $V" --notes-file body.md --prerelease --latest=false
