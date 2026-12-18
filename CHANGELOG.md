@@ -3,6 +3,15 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.25] - 2026-12-18
+
+### Added
+- Nozzle sizes. Each nozzle size keeps its own calibration, filament trims and learned drifts, so swapping between nozzles no longer means re-learning each time. `NOZZLE=` on `AUTO_TRIM_PREPARE` gives the size (OrcaSlicer: `NOZZLE={nozzle_diameter[0]}`, now in the README's start G-code); without it the printer config's `nozzle_diameter` is used (0.4 unless changed). A size used for the first time starts from the 0.4 nozzle's values, and the babysteps of its first print go into its calibration. The 0.4 nozzle keeps the existing names, so nothing learned so far changes; other sizes are saved with `_n<size in hundredths>` added (`trim_calibration_n060`). `AUTO_TRIM_STATUS` lists every size, and `AUTO_TRIM_SET` takes `NOZZLE=`.
+- Purge amounts scale with the nozzle size divided by 0.4: the purge line (amount, and height kept 0.4 to 1.2 mm) and the trash-chute purge. Unchanged for a 0.4 nozzle. A `PURGE_MACRO` also receives `NOZZLE=`.
+
+### Fixed
+- `AUTO_TRIM_STATUS` listed the saved mesh choice (`AUTO_TRIM_SAVED_MESH NAME=`) as if it were a filament.
+
 ## [3.9.24] - 2026-12-17
 
 ### Fixed

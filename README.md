@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.24 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
+Version 3.9.25 (2026-12-18). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
 
 ## Contents
 
@@ -22,6 +22,7 @@ Version 3.9.24 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). Down
    - [Where a correction goes](#where-a-correction-goes)
    - [Starting adjustments per filament](#starting-adjustments-per-filament)
    - [When the first layers count as done](#when-the-first-layers-count-as-done)
+   - [Nozzle sizes](#nozzle-sizes)
 7. [Bed mesh](#bed-mesh)
    - [KAMP](#kamp)
    - [SAVED](#saved)
@@ -136,20 +137,20 @@ Type `RESTART` in the console. Then type `AUTO_TRIM_STATUS`: you should see a li
 **Machine start G-code** (Printer settings > Machine G-code > Machine start G-code). Replace everything with:
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
 | Line | What it does |
 |---|---|
 | `START_PRINT ... SKIP_LEVELING=True` | zMod's own start: homes the printer and heats the bed and nozzle. It must not mesh here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. `SKIP_LEVELING=True` stops it on zMod 1.7.7 and older. zMod 1.7.8 removed `SKIP_LEVELING`; the same line still works there (see [zMod 1.7.8](#zmod-178-no-skip_leveling)) |
-| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
+| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use, and `NOZZLE` which nozzle size (see [Nozzle sizes](#nozzle-sizes)). `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
 Options such as `SOAK=` and `MESH=` always go at the end of the `AUTO_TRIM_PREPARE` line, never on `START_PRINT` (zMod reads `MESH=` there as the name of a saved mesh to load). For example, with the bed heat soak and the [shape mesh addon](#shape-mesh-addon-optional):
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
@@ -218,7 +219,7 @@ On the AD5X, the nozzle is cleaned at the trash chute, so nothing hot or oozing 
 | Step | What the printer does | Why |
 |---|---|---|
 | 1 | Homes, heats the bed and nozzle | zMod's `START_PRINT`. zMod's own nozzle pre-clean is skipped, because Auto Trim cleans the nozzle in steps 2 to 4 |
-| 2 | Rises to Z 20, moves to the trash chute, purges 10 mm and wipes the nozzle on the rubber pad while it is hot | Clears old filament, and removes the purged strand before it can cool and fall onto the bed |
+| 2 | Rises to Z 20, moves to the trash chute, purges 10 mm (for a 0.4 nozzle, see [Nozzle sizes](#nozzle-sizes)) and wipes the nozzle on the rubber pad while it is hot | Clears old filament, and removes the purged strand before it can cool and fall onto the bed |
 | 3 | Waits at the chute while the nozzle cools to 121 C, wiping it every 70 C on the way | Ooze is removed in stages as it forms, instead of building into one long string |
 | 4 | Wipes the cooled nozzle a final time | The nozzle is clean and no longer oozing when probing starts |
 | 5 | Optional: waits for the bed to settle (bed heat soak, off by default) | A freshly heated plate keeps moving for minutes. See [Bed heat soak](#bed-heat-soak) |
@@ -296,6 +297,24 @@ How Auto Trim knows the first layers are done:
 - **With the Layer change G-code** (recommended): when layer 3 starts.
 - **Without it:** when the nozzle stays above Z 1.0 mm (about layer 5 at 0.2 mm layers) for two checks in a row, after it has been on the first layer, while printing. A short Z-hop or a pause does not count, but a colour change or a long lift on the first layer can still end the first layers early. The console says when layer numbers are missing.
 - **Prints too short to get there:** learned at the end, by `AUTO_TRIM_LEARN`.
+
+### Nozzle sizes
+
+Each nozzle size keeps its own calibration, filament trims and learned drifts, so swapping between, say, a 0.4 and a 0.6 nozzle does not undo what was learned on the other one.
+
+**Which nozzle a print uses:** `NOZZLE={nozzle_diameter[0]}` on the `AUTO_TRIM_PREPARE` line ([Installation step 5](#5-set-up-orcaslicer)) passes the nozzle size of the OrcaSlicer printer profile the file was sliced with. Without it, Auto Trim uses `nozzle_diameter` from the printer config, which is 0.4 unless you changed it. The console shows the size at the start (`preparing (0.6 mm nozzle, ...)`).
+
+**A size used for the first time** starts from the 0.4 nozzle's values: its calibration and trims. As on the very first print, the babysteps of its first print go into that nozzle's calibration, whatever the filament. From then on it learns like the 0.4 nozzle: PLA changes its calibration, other filaments their own trim, and a filament it has not printed yet starts from the 0.4 nozzle's trim.
+```
+AUTO TRIM: PETG (0.6 mm nozzle) offset = calibration 0.05 (from the 0.4 nozzle) + trim 0.03 + drift 0.0 = 0.08
+AUTO TRIM: calibration (0.6 mm nozzle) 0.05 -> 0.03 (babysteps -0.02)
+```
+
+The difference between sizes is usually small: the load cell probes with the nozzle itself, so a nozzle that sits higher or lower is measured on every print. What a size changes is the first-layer squish it wants and how its tip triggers the probe, typically a few hundredths of a millimetre.
+
+**Purge amounts follow the nozzle:** the purge line (30 mm of filament from 0.8 mm high for a 0.4 nozzle) and the trash-chute purge (10 mm for a 0.4 nozzle) scale with the nozzle size divided by 0.4: a 0.6 nozzle purges 1.5 times as much, a 0.2 half as much. The purge line height is kept between 0.4 and 1.2 mm.
+
+`AUTO_TRIM_STATUS` lists the values of every nozzle size. `AUTO_TRIM_SET ... NOZZLE=0.6` sets them by hand. They are saved as `trim_calibration`, `trim_petg` and so on for the 0.4 nozzle, and with the size in hundredths of a millimetre added for others (`trim_calibration_n060`, `trim_petg_n060`).
 
 ## Bed mesh
 
@@ -584,7 +603,7 @@ AUTO TRIM: purge line planned on the front side, outside the print area (parts X
 
 **Your own purge macro:** `PURGE_MACRO=<macro>` on the `AUTO_TRIM_PREPARE` line runs your macro instead of the built-in line, for example one that loops back to catch the string PETG leaves:
 ```
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} PURGE_MACRO=MY_PURGE
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} PURGE_MACRO=MY_PURGE
 ```
 It runs at the same point as the built-in line: after the reheat, at print temperature, with the offset set. It receives the planned position outside the print area as `X0`, `Y0`, `X1` and `Y1`, which it can use or ignore. If the macro does not exist, the print stops before heating. zMod's stock edge lines (`_CLEAR1` to `_CLEAR4`) draw outside the bed, so with `PURGE_MACRO=_CLEAR1`, for example, nothing is planned inside the bed and the purge always runs.
 
@@ -602,6 +621,7 @@ Auto Trim stops the print before printing starts, so nothing is damaged, and the
 | `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
 | `MESH must be`, `CHECK must be`, `CLEAN must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
 | `COOL_WIPE_STEP must be` or `wipe_count must be 1 to 10` | A wipe setting is out of range | Use 0 to 200 C, and 1 to 10 wipes |
+| `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
 | `MESH=SAVED needs a saved bed mesh named` | There is no saved mesh with that name | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
 | `purge macro ... not found` or `wipe macro ... not found` | `PURGE_MACRO=` or `WIPE=` names a macro that does not exist | Check the name, or remove the option |
 | `CLEAN=TRASH needs the AD5X trash chute` | `CLEAN=TRASH` on a printer without the chute | Use `CLEAN=AUTO` or `CLEAN=ZMOD` |
@@ -670,9 +690,10 @@ Run these in the Fluidd or Mainsail console.
 
 | Command | What it does | Example |
 |---|---|---|
-| `AUTO_TRIM_STATUS` | Shows the version, your calibration, and the trim and learned drift of every filament | `AUTO_TRIM_STATUS` |
+| `AUTO_TRIM_STATUS` | Shows the version, and for each nozzle size the calibration, and the trim and learned drift of every filament | `AUTO_TRIM_STATUS` |
 | `AUTO_TRIM_SET CALIBRATION=<value>` | Sets your base offset by hand | `AUTO_TRIM_SET CALIBRATION=0.23` |
 | `AUTO_TRIM_SET MATERIAL=<type> TRIM=<value>` | Sets the adjustment of one filament by hand (not PLA: use `CALIBRATION=` for that) | `AUTO_TRIM_SET MATERIAL=PETG TRIM=0.03` |
+| `AUTO_TRIM_SET ... NOZZLE=<mm>` | The same, for another nozzle size (without `NOZZLE=`: the printer config's `nozzle_diameter`) | `AUTO_TRIM_SET CALIBRATION=0.02 NOZZLE=0.6` |
 | `AUTO_TRIM_SOAK_CALIBRATE BED=<C> [POINTS=5]` | Measures how long your bed takes to settle, from a cold bed | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
 | `AUTO_TRIM_SOAK_ABORT` | Stops a running soak calibration | `AUTO_TRIM_SOAK_ABORT` |
 | `AUTO_TRIM_MESH_CALIBRATE BED=<C> [EXTRUDER=220] [POINTS=5] [SAVE=1] [PROBE_COUNT=X,Y] [FORCE=1]` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED`, `AUTO` and `SHAPE` | `AUTO_TRIM_MESH_CALIBRATE BED=60` |
@@ -699,13 +720,14 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print (default `wipe_count`) |
 | `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X (`AUTO`, `TRASH` or `ZMOD`) |
 | `WIPE=<macro>` | Your own wipe macro, run after the reheat |
+| `NOZZLE=<mm>` | The nozzle size of this print, for its own calibration and trims and the purge amounts. In OrcaSlicer: `{nozzle_diameter[0]}` (see [Nozzle sizes](#nozzle-sizes)) |
 | `FIRST_LAYER_MIN=x,y`, `FIRST_LAYER_MAX=x,y` | The box around the whole first layer (skirt, brim, supports, wipe tower), kept clear by the purge line. In OrcaSlicer: `{first_layer_print_min[0]},{first_layer_print_min[1]}` and `{first_layer_print_max[0]},{first_layer_print_max[1]}` |
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
 
 Example: soak as long as the bed needs, then use the saved mesh for large prints:
 ```
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
 ```
 
 ## Advanced settings
@@ -759,8 +781,8 @@ In `AUTO_TRIM_PREPARE`:
 | `footprint_clearance` | 5 mm | Space kept clear around the first-layer box (skirt, brim, supports, wipe tower) from `FIRST_LAYER_MIN` / `FIRST_LAYER_MAX` |
 | `edge_clearance` | 3 mm | Space an edge line must keep from your parts. Small on purpose: edge lines are only used when the parts nearly fill the bed, so a brim wider than this near the edge can still meet one |
 | `purge_length` | 30 mm | Length of the purge line |
-| `purge_amount` | 30 mm | Filament extruded for it |
-| `purge_height` | 0.8 mm | Nozzle height for it |
+| `purge_amount` | 30 mm | Filament extruded for it, for a 0.4 nozzle (scaled with the nozzle size) |
+| `purge_height` | 0.8 mm | Nozzle height for it, for a 0.4 nozzle (scaled with the nozzle size, kept 0.4 to 1.2 mm) |
 | `purge_flow` | 12 | Line speed in mm/s is this divided by 5 (about 6 mm3/s with the default line) |
 | `max_drift` | 0.3 mm | Bed check and saved mesh: the largest shift accepted |
 | `max_spread` | 0.4 mm | Bed check: stop if the checked spots disagree by more than this |
@@ -853,7 +875,7 @@ If the saved mesh is off from the fresh points by more than 0.06 mm anywhere, it
 4. **Reboot the printer.** Klipper's `RESTART` does not load new Python code.
 5. Use it on the `AUTO_TRIM_PREPARE` line in Orca's start G-code:
    ```
-   AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
+   AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
    ```
 
 `AUTO_TRIM_SHAPE_MESH` can also be run on its own during a print setup, like a mesh command. Its settings (how far from the parts to probe, the saved profile, the warning limit) are in `auto_trim_shape_mesh.cfg`, all with working defaults.
@@ -885,7 +907,7 @@ Without the addon, `MESH=SHAPE` uses a KAMP mesh and says so (`MESH=SHAPE needs 
 2. Upload its `auto_trim.cfg` to `mod_data`, replacing the old one.
 3. `RESTART`, then check the version with `AUTO_TRIM_STATUS`.
 
-Your calibration, trims, soak calibrations and saved-mesh choice are kept: they live in zMod's `variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of `auto_trim.cfg`, set them again in the new file. Read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
+Your calibration, trims, soak calibrations and saved-mesh choice are kept: they live in zMod's `variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of `auto_trim.cfg`, set them again in the new file. Compare your OrcaSlicer start G-code with [Installation step 5](#5-set-up-orcaslicer): recent versions added `NOZZLE=` and `FIRST_LAYER_MIN`/`FIRST_LAYER_MAX` to the `AUTO_TRIM_PREPARE` line. Read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
 
 New releases are published automatically: when the version in `auto_trim.cfg` changes on `main`, a GitHub workflow creates the release with the notes from `CHANGELOG.md`, and a second one attaches the two zips (Auto Trim and the shape mesh addon).
 
@@ -916,7 +938,7 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history; each release's notes come from here |
-| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, and where the purge line goes. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, and nozzle sizes. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
 | `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
 | `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |
