@@ -112,16 +112,29 @@ Do not use Auto Trim for zMod (`auto_trim.cfg`) on Kiln OS, also not through the
 
 ### 1. Install the plugin
 
-Over SSH, as the `klipper` user (or `chown -R klipper:klipper` afterwards):
+Either way, the plugin ends up in `/data/ad5x/plugins/auto_trim`, owned by the `klipper` user.
+
+**Option A: from git** (recommended, updates with one command). Over SSH:
 ```sh
 cd /data/ad5x/plugins
 git clone -b kiln-os-auto-trim https://github.com/Parabel54/Auto-Trim-plugin-for-zmod.git auto_trim
+chown -R klipper:klipper auto_trim
 ```
-Then in the console:
+Later versions: `UPDATE_PLUGIN NAME=auto_trim` in the console.
+
+**Option B: from the release zip** (no git needed). Download `kiln_auto_trim_v<version>.zip` from the [latest Kiln OS release](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases?q=kiln&expanded=true) (tags `kiln-v...`). It holds an `auto_trim` folder. Copy it to the printer (WinSCP, or `scp`) and over SSH:
+```sh
+cd /data/ad5x/plugins
+unzip /path/to/kiln_auto_trim_v2.0.0.zip
+chown -R klipper:klipper auto_trim
+```
+Later versions: delete the `auto_trim` folder, unzip the new zip the same way, then `RESTART`. Your learned values are kept: they live in Kiln's `variables.cfg`, not in the plugin folder.
+
+Then, with either option, in the console:
 ```
 ENABLE_PLUGIN NAME=auto_trim
 ```
-Klipper restarts. `AUTO_TRIM_STATUS` should report `AUTO TRIM vkiln-2.0.0`. `UPDATE_PLUGIN NAME=auto_trim` pulls later versions of this branch.
+Klipper restarts. `AUTO_TRIM_STATUS` should report `AUTO TRIM vkiln-2.0.0`.
 
 ### 2. Set up OrcaSlicer
 
@@ -326,7 +339,7 @@ Values are saved in Kiln's `variables.cfg` with the plugin's prefix, as the plug
 
 ## Updating from 1.x
 
-1. `UPDATE_PLUGIN NAME=auto_trim`, or replace the `auto_trim` folder with this branch, then `RESTART`.
+1. `UPDATE_PLUGIN NAME=auto_trim` (installed from git), or replace the `auto_trim` folder with the release zip's, then `RESTART`.
 2. Your 1.x calibration and trims (`trim_calibration`, `trim_<filament>`) are read as the starting values; from the first print on they are saved under the new names.
 3. Change the start G-code: `AUTO_TRIM_PRINT_START` is gone, use Kiln's `PRINT_START` with the Auto Trim lines around it ([Installation step 2](#2-set-up-orcaslicer)). Add `NOZZLE=` to the `AUTO_TRIM` line.
 4. The force references of 1.x (`force_<filament>`) are not carried over: 2.0 measures through Kiln's weight monitor, with Kiln's counts per gram. A few uncorrected first layers make new ones. `AUTO_TRIM_FORCE_READ` and `AUTO_TRIM_FORCE_CALIBRATE` are gone with the plugin's Python module; `WEIGHT_MONITOR` is Kiln's.
