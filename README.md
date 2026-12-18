@@ -2,32 +2,69 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.18 (2026-12-01). For printers running Forge-X, use Auto Trim for Forge-X.
+Version 3.9.22 (2026-12-16). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
 
 ## Contents
 
 1. [What Auto Trim does](#what-auto-trim-does)
 2. [Requirements](#requirements)
 3. [Installation](#installation)
+   - [1. Upload the file](#1-upload-the-file)
+   - [2. Include it](#2-include-it)
+   - [3. Set three zMod settings](#3-set-three-zmod-settings)
+   - [4. Restart and check](#4-restart-and-check)
+   - [5. Set up OrcaSlicer](#5-set-up-orcaslicer)
+   - [6. Re-slice](#6-re-slice)
 4. [Your first print](#your-first-print)
 5. [What happens when a print starts](#what-happens-when-a-print-starts)
 6. [How the offset is built and learned](#how-the-offset-is-built-and-learned)
-7. [Bed mesh: KAMP, FULL, SAVED, AUTO or SHAPE](#bed-mesh-kamp-full-saved-auto-or-shape)
+   - [The calibration and the trims](#the-calibration-and-the-trims)
+   - [Where a correction goes](#where-a-correction-goes)
+   - [Starting adjustments per filament](#starting-adjustments-per-filament)
+   - [When the first layers count as done](#when-the-first-layers-count-as-done)
+7. [Bed mesh](#bed-mesh)
+   - [KAMP](#kamp)
+   - [SAVED](#saved)
+   - [AUTO](#auto)
+   - [Which mesh to choose](#which-mesh-to-choose)
+   - [Saving a mesh and choosing which one](#saving-a-mesh-and-choosing-which-one)
+   - [Mesh checks](#mesh-checks)
+   - [Optional bed check](#optional-bed-check)
+   - [Denser mesh](#denser-mesh)
+   - [Dense base mesh](#dense-base-mesh)
 8. [Probe speed](#probe-speed)
 9. [Bed heat soak](#bed-heat-soak)
+   - [How SOAK=AUTO decides](#how-soakauto-decides)
+   - [Measuring your bed](#measuring-your-bed)
 10. [Nozzle cleaning and wipes](#nozzle-cleaning-and-wipes)
+    - [On the AD5X: the trash chute](#on-the-ad5x-the-trash-chute)
+    - [On the AD5M and AD5M Pro](#on-the-ad5m-and-ad5m-pro)
 11. [Purge line](#purge-line)
 12. [Safety stops and messages](#safety-stops-and-messages)
+    - [Stops before the print](#stops-before-the-print)
+    - [Stops of a command](#stops-of-a-command)
+    - [Notices](#notices)
+    - [Information lines](#information-lines)
 13. [Build plate](#build-plate)
 14. [Commands](#commands)
 15. [Start options](#start-options)
 16. [Advanced settings](#advanced-settings)
-17. [zMod 1.7.5](#zmod-175)
-18. [zMod 1.7.7 and Klipper 14](#zmod-177-and-klipper-14)
+17. [zMod versions](#zmod-versions)
+    - [zMod 1.7.5](#zmod-175)
+    - [zMod 1.7.7 and Klipper 14](#zmod-177-and-klipper-14)
     - [zMod 1.7.8: no SKIP_LEVELING](#zmod-178-no-skip_leveling)
-19. [Shape mesh addon (optional)](#shape-mesh-addon-optional)
-20. [Deep Calibration](#deep-calibration)
-21. [Reporting problems](#reporting-problems)
+18. [Shape mesh addon (optional)](#shape-mesh-addon-optional)
+    - [What the addon does](#what-the-addon-does)
+    - [Addon requirements](#addon-requirements)
+    - [Installing the addon](#installing-the-addon)
+    - [Removing the addon](#removing-the-addon)
+    - [Updates and the addon](#updates-and-the-addon)
+19. [Updating Auto Trim](#updating-auto-trim)
+20. [Forge-X edition](#forge-x-edition)
+21. [Deep Calibration](#deep-calibration)
+22. [Reporting problems](#reporting-problems)
+23. [Repository files](#repository-files)
+24. [Credits](#credits)
 
 ## What Auto Trim does
 
@@ -51,21 +88,21 @@ Example: a PLA first layer looks slightly high, and you lower the nozzle by 0.02
 | | |
 |---|---|
 | Printer | Flashforge AD5X, AD5M or AD5M Pro |
-| Firmware | [zMod](https://github.com/ghzserg/zmod) 1.7.1 or newer. Works with zMod 1.7.5 (see [zMod 1.7.5](#zmod-175)) and 1.7.7, which moves to Klipper 14 (see [zMod 1.7.7 and Klipper 14](#zmod-177-and-klipper-14)) |
-| Tested on | AD5X with Flashforge firmware 3.1.0 and zMod 1.7.5. Auto Trim for Forge-X: AD5M with Flashforge firmware 5.1.1 and Forge-X 1.4.2 beta |
+| Firmware | [zMod](https://github.com/ghzserg/zmod) 1.7.1 or newer, including 1.7.5, 1.7.7 (Klipper 14) and 1.7.8. See [zMod versions](#zmod-versions) |
+| Tested on | AD5X with Flashforge firmware 3.1.0 and zMod 1.7.5 and 1.7.7 |
 | Screen | GuppyScreen or HelixScreen. With the native Flashforge screen, zMod hands prints to the Flashforge firmware, which Auto Trim does not support |
 | Slicer | OrcaSlicer. Any slicer works if it can fill in the same values; the G-code below uses OrcaSlicer placeholders |
 | Slicer setting | Label objects turned on (recommended), so the mesh and the purge line can be placed around your parts |
 
-Not for Forge-X: use Auto Trim for Forge-X instead.
+Not for Forge-X: see [Forge-X edition](#forge-x-edition).
 
-**Status:** tested extensively in a Klipper simulation of the print start (fresh installs, restarts, every safety stop, every mesh mode, different temperatures and filaments) and in use on AD5X printers. Watch the console on your first few prints, and please report anything unexpected (see [Reporting problems](#reporting-problems)).
+**Status:** tested in a Klipper simulation of the print start (fresh installs, restarts, every safety stop, every mesh mode, different temperatures and filaments) and in daily use on AD5X printers. Watch the console on your first few prints, and please report anything unexpected (see [Reporting problems](#reporting-problems)).
 
 ## Installation
 
 ### 1. Upload the file
 
-In Fluidd or Mainsail, open Configuration > `mod_data` and upload `auto_trim.cfg`.
+Download `zmod_auto_trim_v<version>_release.zip` from [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases) (or `auto_trim.cfg` from this page). In Fluidd or Mainsail, open Configuration > `mod_data` and upload `auto_trim.cfg`.
 
 ### 2. Include it
 
@@ -104,7 +141,7 @@ SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 
 | Line | What it does |
 |---|---|
-| `START_PRINT ... SKIP_LEVELING=True` | zMod's own start: homes the printer and heats the bed and nozzle. It must not mesh here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. `SKIP_LEVELING=True` stops it on zMod 1.7.7 and older. zMod 1.7.8 removed `SKIP_LEVELING` and meshes only when no mesh is loaded; Auto Trim keeps your saved mesh loaded while the printer is idle, so it skips its mesh with the same line (see [zMod 1.7.8](#zmod-178-no-skip_leveling)) |
+| `START_PRINT ... SKIP_LEVELING=True` | zMod's own start: homes the printer and heats the bed and nozzle. It must not mesh here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. `SKIP_LEVELING=True` stops it on zMod 1.7.7 and older. zMod 1.7.8 removed `SKIP_LEVELING`; the same line still works there (see [zMod 1.7.8](#zmod-178-no-skip_leveling)) |
 | `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. Options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
@@ -184,7 +221,7 @@ On the AD5X, the nozzle is cleaned at the trash chute, so nothing hot or oozing 
 | 3 | Waits at the chute while the nozzle cools to 121 C, wiping it every 70 C on the way | Ooze is removed in stages as it forms, instead of building into one long string |
 | 4 | Wipes the cooled nozzle a final time | The nozzle is clean and no longer oozing when probing starts |
 | 5 | Optional: waits for the bed to settle (bed heat soak, off by default) | A freshly heated plate keeps moving for minutes. See [Bed heat soak](#bed-heat-soak) |
-| 6 | Measures the bed: a KAMP mesh of your print area, by default | See [Bed mesh](#bed-mesh-kamp-full-saved-auto-or-shape) |
+| 6 | Measures the bed: a KAMP mesh of your print area, by default | See [Bed mesh](#bed-mesh) |
 | 7 | Checks the mesh | It must cover the print and stay within a normal range |
 | 8 | Sets the Z offset | Calibration + filament trim |
 | 9 | Rises to Z 20, returns to the chute, reheats, pushes the filament back to the tip, wipes, and re-zeroes the load cell | The nozzle reaches the print ready to extrude and clean, and zMod's collision protection starts from a fresh zero |
@@ -208,7 +245,7 @@ The offset of every print is:
 |---|---|---|
 | Calibration | The base offset of your printer, learned from PLA prints | `0.23` |
 | Trim | How much a filament differs from PLA | PETG `+0.025` |
-| Drift | How much the bed moved between the mesh and an optional re-check (`CHECK=AREA`). 0 when the check is off, which is the default | `0.004` |
+| Drift | How much the bed moved between the mesh and an optional re-check (`CHECK=AREA`), or since a saved mesh was made (`MESH=SAVED`). 0 otherwise | `0.004` |
 | Babystep | A small change of the nozzle height while printing, from Fluidd, Mainsail or the screen | "lower by 0.01" |
 
 Example: calibration `0.23` + PETG trim `0.025` = `0.255`.
@@ -259,7 +296,7 @@ How Auto Trim knows the first layers are done:
 - **Without it:** when the nozzle stays above Z 1.0 mm (about layer 5 at 0.2 mm layers) for two checks in a row, after it has been on the first layer, while printing. A short Z-hop or a pause does not count, but a colour change or a long lift on the first layer can still end the first layers early. The console says when layer numbers are missing.
 - **Prints too short to get there:** learned at the end, by `AUTO_TRIM_LEARN`.
 
-## Bed mesh: KAMP, FULL, SAVED, AUTO or SHAPE
+## Bed mesh
 
 The `MESH=` option on the `AUTO_TRIM_PREPARE` line decides how the bed is measured for each print. Auto Trim does not make the mesh itself: it runs zMod's KAMP or a full-bed mesh at the right moment (after the nozzle clean and the bed soak, at probing temperature and at the `probe_speed`), and then checks the result.
 
@@ -273,7 +310,7 @@ The `MESH=` option on the `AUTO_TRIM_PREPARE` line decides how the bed is measur
 
 ### KAMP
 
-KAMP (adaptive meshing) measures only the part of the bed you are printing on, plus a few millimetres. A small part gets a small mesh with few points; a large part gets more. The mesh is always fresh, so it shows the bed exactly as it is for this print. KAMP comes with zMod; since zMod 1.7.5 it sizes the mesh from the print file itself.
+KAMP (adaptive meshing) measures only the part of the bed you are printing on, plus a few millimetres. A small part gets a small mesh with few points; a large part gets more. The mesh is always fresh, so it shows the bed exactly as it is for this print. KAMP comes with zMod; from zMod 1.7.5 it sizes the mesh from the print file itself.
 
 ### SAVED
 
@@ -287,15 +324,10 @@ AUTO TRIM: saved mesh matches the bed under this print (spread 0.02 mm), offset 
 
 The saved mesh is never used blindly. A fresh KAMP mesh is probed instead, still before reheating, when:
 - the 5 points disagree with each other by more than `saved_max_spread` (0.15 mm): the bed has changed shape since the mesh was saved, or
-- the whole bed has moved by more than `max_drift` (0.3 mm): usually a different plate.
+- the whole bed has moved by more than `max_drift` (0.3 mm): usually a different plate, or
+- the saved mesh was replaced in this session (for example by a mesh zMod built under the same name).
 
-**Saving a mesh.** The easiest way, from a cold bed:
-```
-AUTO_TRIM_MESH_CALIBRATE BED=60
-```
-Use the bed temperature you print at. This measures how long your bed takes to settle (see [Bed heat soak](#bed-heat-soak)), then probes a full mesh once it has settled, saves it as `auto` and keeps it with `SAVE_CONFIG` (Klipper restarts). Or by hand: heat the bed to your printing temperature and let it settle for several minutes, run a full bed leveling from the zMod menu or `AUTO_FULL_BED_LEVEL` (saved as `auto`), then `SAVE_CONFIG`.
-
-Save a new mesh after changing plates or re-levelling the bed screws. To use a different saved mesh, for example one per build plate, run `AUTO_TRIM_SAVED_MESH NAME=<profile>` (or set `saved_profile` in `auto_trim.cfg`); `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and the saved meshes there are.
+To make a saved mesh, see [Saving a mesh and choosing which one](#saving-a-mesh-and-choosing-which-one).
 
 ### AUTO
 
@@ -316,7 +348,7 @@ The console shows the choice:
 AUTO TRIM: preparing (SAVED mesh (AUTO: KAMP would need 36 points), TRASH clean, print 220/60 C)
 ```
 
-### Which to choose
+### Which mesh to choose
 
 - **`KAMP`** is the most accurate for each print, because the mesh is always fresh. Large prints take longer to probe, especially at 1 mm/s.
 - **`AUTO`** is about as accurate for small prints and much faster for large ones, as long as the saved mesh was made in the same conditions: the same bed temperature, on a settled bed (`AUTO_TRIM_MESH_CALIBRATE` does both). If the bed has changed, the 5-point check notices and a fresh KAMP mesh is probed anyway.
@@ -325,6 +357,24 @@ AUTO TRIM: preparing (SAVED mesh (AUTO: KAMP would need 36 points), TRASH clean,
 - **`FULL`** measures the whole bed every print. Slower than KAMP and rarely needed: the first layer only touches the area KAMP measures.
 
 Running a full mesh and KAMP together does not help: KAMP does not refine a full mesh, it builds its own, so the same area would be probed twice and only the KAMP mesh used. Choose one with `MESH=`.
+
+### Saving a mesh and choosing which one
+
+`MESH=SAVED`, `MESH=AUTO` and `MESH=SHAPE` use a saved full-bed mesh. The easiest way to make one, from a cold bed:
+```
+AUTO_TRIM_MESH_CALIBRATE BED=60
+```
+Use the bed temperature you print at. This cleans the nozzle, measures how long your bed takes to settle (see [Bed heat soak](#bed-heat-soak)), then probes a full mesh once the bed has settled, saves it and keeps it with `SAVE_CONFIG` (Klipper restarts). If the bed never settles, no mesh is saved and your existing one is kept.
+
+Or by hand: heat the bed to your printing temperature and let it settle for several minutes, run a full bed leveling from the zMod menu or `AUTO_FULL_BED_LEVEL` (saved as `auto`), then `SAVE_CONFIG`.
+
+Save a new mesh after changing plates or re-levelling the bed screws.
+
+**Which saved mesh is used:** `auto` by default. To use another one, for example one per build plate:
+```
+AUTO_TRIM_SAVED_MESH NAME=pei
+```
+The choice is kept across restarts, is the mesh `AUTO_TRIM_MESH_CALIBRATE` saves to, and is the mesh kept loaded while the printer is idle (see [zMod 1.7.8](#zmod-178-no-skip_leveling)). `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and lists the saved meshes; `AUTO_TRIM_SAVED_MESH RESET=1` goes back to `saved_profile` (set in `auto_trim.cfg`, `auto` by default).
 
 ### Mesh checks
 
@@ -369,22 +419,22 @@ probe_count: 7, 7
 
 More points take longer: 49 points take about twice as long as 25. KAMP uses the closer spacing too, so large parts get more points while small parts still need only a few.
 
-7 x 7 is the recommended maximum on the AD5X. After probing, Klipper interpolates the mesh into a much finer one (`mesh_pps: 5, 5` turns 9 x 9 into 41 x 41 points), and that work has been seen to stop the printer with `MCU 'mcu' shutdown: Timer too close`. It happens again whenever a saved mesh is loaded (`MESH=SAVED`, or `MESH=AUTO` choosing it), and the pause after the mesh (`settle_ms`) does not prevent it, because the work happens inside the mesh command. A smaller `move_check_distance` adds to the load, so keep the stock value. If you want 9 x 9 anyway, reduce the interpolation:
+7 x 7 is the recommended maximum for every print on the AD5X. After probing, Klipper interpolates the mesh into a much finer one (`mesh_pps: 5, 5` turns 9 x 9 into 41 x 41 points), and that work has been seen to stop the printer with `MCU 'mcu' shutdown: Timer too close`. It happens again whenever a saved mesh is loaded (`MESH=SAVED`, or `MESH=AUTO` choosing it), and the pause after the mesh (`settle_ms`) does not prevent it, because the work happens inside the mesh command. A smaller `move_check_distance` adds to the load, so keep the stock value. If you want 9 x 9 anyway, reduce the interpolation:
 ```
 [bed_mesh]
 probe_count: 9, 9
 mesh_pps: 2, 2
 ```
 
-### Dense base mesh for the shape mesh (3.9.17)
+### Dense base mesh
 
-The probe grid measures the bed every 25–30 mm, but a build plate has hills and valleys smaller than that: on one AD5X, neighbouring mesh points differed by up to 0.05 mm. Between probe points the mesh just smooths over them. A dense saved mesh, measured once, captures them, and the shape mesh addon (1.2.0) uses it for every print:
+The probe grid measures the bed every 25 to 30 mm, but a build plate has hills and valleys smaller than that: on one AD5X, neighbouring mesh points differed by up to 0.05 mm. Between probe points the mesh just smooths over them. A dense saved mesh, measured once, captures them, and the [shape mesh addon](#shape-mesh-addon-optional) (1.2.0 or later) uses it for every print:
 ```
 AUTO_TRIM_MESH_CALIBRATE BED=60 PROBE_COUNT=21,21
 ```
-`PROBE_COUNT` takes 3 to 41 points per axis (`X,Y` or one number for both). 21 x 21 measures every 10.75 mm; 41 x 41 every 5.4 mm. It runs the usual calibration (nozzle clean, bed soak, mesh) and saves the mesh as `auto`. It takes a while: about 14 seconds per point on an AD5X, so roughly 100 minutes for 21 x 21 and 6.5 hours for 41 x 41. It is a one-off: redo it when you change the plate or re-level.
+`PROBE_COUNT` takes 3 to 41 points per axis (`X,Y` or one number for both). 21 x 21 measures every 10.75 mm; 41 x 41 every 5.4 mm. It runs the usual calibration (nozzle clean, bed soak, mesh) and saves the mesh. It takes a while: about 14 seconds per point on an AD5X, so roughly 100 minutes for 21 x 21 and 6.5 hours for 41 x 41. It is a one-off: redo it when you change the plate or re-level.
 
-**Interpolation is kept in check.** For 9 points per axis or more, the calibration passes Klipper a `MESH_PPS` that keeps the interpolated mesh at most 41 points per axis (1 for 21 x 21, 0 for 41 x 41), saved with the profile. zMod's `mesh_pps: 5` on 21 x 21 would mean 121 x 121 points, and large interpolations have stopped AD5X printers with `Timer too close` (see Denser mesh above).
+**Interpolation is kept in check.** For 9 points per axis or more, the calibration passes Klipper a `MESH_PPS` that keeps the interpolated mesh at most 41 points per axis (1 for 21 x 21, 0 for 41 x 41), saved with the profile. zMod's `mesh_pps: 5` on 21 x 21 would mean 121 x 121 points, and large interpolations have stopped AD5X printers with `Timer too close` (see [Denser mesh](#denser-mesh)).
 
 With `MESH=SHAPE`, the final mesh then uses the dense mesh's grid over the print area: each point is the plate's measured height from the dense mesh, plus today's offset and tilt from the fresh probes, plus a local correction where today's probes differ from it. The console says so:
 ```
@@ -400,7 +450,7 @@ Only the probing move down is slower. Travel over the bed, lifts, homing and zMo
 
 How it works: every zMod mesh goes through one command, `_BED_MESH_CALIBRATE` (zMod's KAMP included, which passes no speed of its own). Auto Trim adds its probe speed to that command whenever no speed is given; a `PROBE_SPEED=` written on a mesh command is kept. This needs Auto Trim to be included after zMod's own configuration, which the first line of `user.cfg` is. If it were not, Klipper would report at start that `_BED_MESH_CALIBRATE` was not found.
 
-**After changing the probe speed** (including the first print after updating from a version before 3.9.7): a load cell probe triggers at a slightly different height at another speed. Check the first layer of the next print and babystep if needed; Auto Trim learns it.
+**After changing the probe speed:** a load cell probe triggers at a slightly different height at another speed. Check the first layer of the next print and babystep if needed; Auto Trim learns it.
 
 `probe_speed: 0` uses Klipper's own probe speed again.
 
@@ -418,7 +468,7 @@ The soak is off by default (`soak: OFF`). Turn it on for one print with `SOAK=` 
 
 ### How SOAK=AUTO decides
 
-1. **The bed was already hot** (it started within 5 C of its target, for example back-to-back prints): since 3.9.16 it depends on **how long** it has been hot. Auto Trim records when the bed reached its target, if it saw it below the target first. Hot for at least the full calibrated soak: no soak. Hot for less: the rest of the full soak. Not known (the bed was already hot when Klipper started, or Klipper was restarted): the **full** soak.
+1. **The bed was already hot** (it started within 5 C of its target, for example back-to-back prints): it depends on **how long** it has been hot. Auto Trim records when the bed reached its target, if it saw it below the target first. Hot for at least the full calibrated soak: no soak. Hot for less: the rest of the full soak. Not known (the bed was already hot when Klipper started, or Klipper was restarted): the **full** soak, because the plate may not have settled.
 2. **A calibration exists** (from `AUTO_TRIM_SOAK_CALIBRATE` or `AUTO_TRIM_MESH_CALIBRATE`): it uses the calibration at the nearest bed temperature, and the slowest of the measured points, centre or corners. It is scaled by how far the bed rose this time compared with during the calibration: a bed that rose half as far soaks half as long. Measured soaks are limited to 2700 s (`soak_cal_max`).
 3. **No calibration:** 3 s per degree the bed rose (`soak_per_degree`), at most 600 s (`soak_max`).
 
@@ -440,17 +490,15 @@ The console shows the decision and counts down:
 AUTO TRIM: bed heat soak 900 s (calibrated at 60 C, slowest point, bed started at 20 C), 180 s covered by the nozzle clean, waiting 720 s
 ```
 
-Before 3.9.16, a Klipper restart just before the print or a bed preheated from the screen meant no soak at all, although the plate had not settled. Now the soak runs in full whenever Auto Trim cannot tell how long the bed has been hot, and only the time it knows the bed has been hot is credited.
-
 ### Measuring your bed
 
 From a cold bed (below 40 C):
 ```
 AUTO_TRIM_SOAK_CALIBRATE BED=60
 ```
-Use the bed temperature you print at. The nozzle is held at probing temperature for 5 minutes, then the bed is heated, and the centre and four points near the corners are probed every minute until all of them stay within 0.02 mm for 4 minutes (at most 25 minutes). The settling time is saved for that bed temperature, and the heaters are switched off. `AUTO_TRIM_SOAK_ABORT` stops it.
+Use the bed temperature you print at. The nozzle is held at probing temperature for 5 minutes, then the bed is heated, and the centre and four points near the corners are probed every minute until all of them stay within 0.02 mm for 4 minutes (at most 25 minutes). The settling time is saved for that bed temperature, and the heaters are switched off. `AUTO_TRIM_SOAK_ABORT` stops it. `POINTS=1` probes only the centre.
 
-`AUTO_TRIM_MESH_CALIBRATE BED=60` does the same and then saves a full mesh for `MESH=SAVED` and `MESH=AUTO` (see [SAVED](#saved)). If the bed never settles, no mesh is saved and your existing one is kept.
+`AUTO_TRIM_MESH_CALIBRATE BED=60` does the same and then saves a full mesh (see [Saving a mesh](#saving-a-mesh-and-choosing-which-one)).
 
 Calibrate each bed temperature you use often (for example 60 C for PLA and 80 C for PETG). A print at another temperature uses the nearest calibration.
 
@@ -470,13 +518,15 @@ The nozzle is purged and cleaned at the trash chute, then cooled there before pr
 | `COOL_WIPE_STEP=25` | 220, 195, 170, 145, 121 C | Stringy filaments that ooze a lot while cooling |
 | `COOL_WIPE_STEP=0` | 220, 121 C only | Filaments that barely ooze; the shortest start |
 
-**How it wipes:** every wipe is zMod's full rubber wipe: three knocks at the chute, then the fast and slow side-to-side passes over the rubber. `wipe_count` (default `1`) sets how many times each wipe goes over the rubber, for every wipe Auto Trim does: after the purge, while cooling, at probing temperature and after the reheat. For example `variable_wipe_count: 2` in `auto_trim.cfg` makes every wipe two full passes.
+**How it wipes:** every wipe is zMod's full rubber wipe: three knocks at the chute, then the fast and slow side-to-side passes over the rubber. `wipe_count` (default `1`, 1 to 10) sets how many times each wipe goes over the rubber, for every wipe Auto Trim does: after the purge, while cooling, at probing temperature and after the reheat. For example `variable_wipe_count: 2` in `auto_trim.cfg` makes every wipe two full passes; `WIPE_COUNT=2` on the `AUTO_TRIM_PREPARE` line does it for one print.
 
 **Filament at the tip:** every wipe pulls the filament back 2 mm, once, whatever the `wipe_count`, so it cannot drip. When the nozzle is reheated before printing, Auto Trim pushes back all of it (the 3 mm retracted after the purge, plus 2 mm per wipe), so the purge line starts with filament at the tip. With the defaults that is 11 mm.
 
 Before every move to the chute, the nozzle first rises to Z 20, as zMod does, so it never travels low over the bed.
 
 **zMod's own pre-clean:** zMod normally cleans the nozzle inside `START_PRINT`. Auto Trim replaces that step (`zmod_preclean: SKIP`), because it cleans the nozzle itself later, after heating. `zmod_preclean: KEEP` runs zMod's pre-clean as well. Because the replacement applies to every print, prints sliced without `AUTO_TRIM_PREPARE` also skip zMod's pre-clean while it is set to `SKIP`.
+
+**An extra wipe macro of your own:** `WIPE=<macro>` on the `AUTO_TRIM_PREPARE` line (or `wipe_macro` in `auto_trim.cfg`) runs that macro after the reheat. If it does not exist, the print stops before heating.
 
 ### On the AD5M and AD5M Pro
 
@@ -498,7 +548,7 @@ AUTO TRIM: purge line planned on the front side, outside the print area (parts X
 
 **When there is no room** (your parts plus clearance fill the bed): on the AD5X, one of zMod's stock edge lines at the very edge of the bed is used instead. It tries your zMod `CLEAR=` choice first, then the rear line `_CLEAR1` (which loops back to catch strings), the right-side line `_CLEAR4` and the front lines, and uses the first that stays 3 mm clear of your parts (`edge_clearance`). If your parts reach every edge line, the purge is skipped with a notice and the print continues. On the AD5M there are no edge lines, so the purge is skipped with a notice. `purge_fallback: OFF` always skips instead of using an edge line.
 
-**Without labelled objects:** with zMod 1.7.5, Auto Trim uses the first-layer area zMod finds in the print file and plans the line outside it, as with labels. With older zMod, or when zMod found no area, the print area is unknown, and a line across the bed could run under the print: a stock edge line is used instead on the AD5X, and the purge is skipped on the AD5M. Turning Label objects on gives the best placement.
+**Without labelled objects:** with zMod 1.7.5 or newer, Auto Trim uses the first-layer area zMod finds in the print file and plans the line outside it, as with labels. With older zMod, or when zMod found no area, the print area is unknown, and a line across the bed could run under the print: a stock edge line is used instead on the AD5X, and the purge is skipped on the AD5M. Turning Label objects on gives the best placement.
 
 **Your own purge macro:** `PURGE_MACRO=<macro>` on the `AUTO_TRIM_PREPARE` line runs your macro instead of the built-in line, for example one that loops back to catch the string PETG leaves:
 ```
@@ -510,30 +560,59 @@ It runs at the same point as the built-in line: after the reheat, at print tempe
 
 ## Safety stops and messages
 
-Auto Trim stops the print before printing starts, so nothing is damaged, and the console says why.
+### Stops before the print
+
+Auto Trim stops the print before printing starts, so nothing is damaged, and the console says why. Most of these are checked before anything heats.
 
 | Message contains | What it means | What to do |
 |---|---|---|
-| `MESH_TEST must be 0`, `PRINT_LEVELING must be 0` or `DISABLE_PRIMING=1` | A zMod setting is wrong | Run the command from [Installation](#3-set-three-zmod-settings) step 3, then `RESTART` |
+| `MESH_TEST must be 0`, `PRINT_LEVELING must be 0` or `priming must be off` | A zMod setting is wrong | Run the command from [Installation step 3](#3-set-three-zmod-settings), then `RESTART` |
+| `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
+| `MESH must be`, `CHECK must be`, `CLEAN must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
+| `COOL_WIPE_STEP must be` or `wipe_count must be 1 to 10` | A wipe setting is out of range | Use 0 to 200 C, and 1 to 10 wipes |
+| `MESH=SAVED needs a saved bed mesh named` | There is no saved mesh with that name | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
+| `purge macro ... not found` or `wipe macro ... not found` | `PURGE_MACRO=` or `WIPE=` names a macro that does not exist | Check the name, or remove the option |
+| `CLEAN=TRASH needs the AD5X trash chute` | `CLEAN=TRASH` on a printer without the chute | Use `CLEAN=AUTO` or `CLEAN=ZMOD` |
+| `the rubber wipe needs the AD5X park coordinates` | zMod's chute positions could not be read | Update zMod, or use `CLEAN=ZMOD` |
+| `a bed soak calibration is running` | A soak calibration is still measuring | Wait for it, or stop it with `AUTO_TRIM_SOAK_ABORT` |
 | `the mesh varies by` | The mesh range is above `max_mesh_range` (0.6 mm) | Check that the plate is seated flat with nothing under it, then print again |
-| `outside safe range` | The final offset would be beyond -0.8 or +0.8 mm | Check your values with `AUTO_TRIM_STATUS` and fix them with `AUTO_TRIM_SET` |
 | `does not cover this print` | A saved mesh, or any mesh with `mesh_coverage: STOP`, does not reach under the whole print | Make sure Label objects is on and re-slice, or save a new full-bed mesh |
+| `no bed mesh` | The mesh failed | Look further up the console for a probing error |
 | `differs from the fresh mesh by` (with `CHECK=AREA`) | One spot measured very differently seconds after the mesh | Clean the plate and check it is seated flat |
 | `check points disagree by` (with `CHECK=AREA`) | The checked spots disagree by more than 0.4 mm | Look for something under the plate, or a bent or lifted plate |
-| `no bed mesh` | The mesh failed | Look further up the console for a probing error |
-| `a bed soak calibration is running` | A soak calibration is still measuring | Wait for it, or stop it with `AUTO_TRIM_SOAK_ABORT` |
+| `outside safe range` | The final offset would be beyond -0.8 or +0.8 mm | Check your values with `AUTO_TRIM_STATUS` and fix them with `AUTO_TRIM_SET` |
 | `not found. Is this zMod?` | A zMod command is missing | Update zMod, or check you are not on Forge-X |
-| `this printer has no [save_variables]` | Auto Trim for zMod is installed on Forge-X | Install Auto Trim for Forge-X instead |
+| `this printer has no [save_variables]` | Auto Trim for zMod is installed on Forge-X | Install the [Forge-X edition](#forge-x-edition) instead |
 
-**Notices** (lines starting `!!`, which do not stop the print):
+### Stops of a command
+
+| Message contains | What to do |
+|---|---|
+| `AUTO_TRIM_SOAK_CALIBRATE: the bed is at ... Start from a cold bed` | Let the bed cool below 40 C |
+| `AUTO_TRIM_MESH_CALIBRATE: let the bed cool below 40 C first` | Let it cool, or add `FORCE=1` to start anyway (the soak is then not measured from cold) |
+| `BED=` ... `40 to 110` | Give the bed temperature you print at |
+| `EXTRUDER is your print temperature` | `EXTRUDER=` is the nozzle temperature for the clean, 170 C or more |
+| `PROBE_COUNT` | `PROBE_COUNT=X,Y` or one number, 3 to 41 points per axis |
+| `already running`, `not while printing` | Wait for the print or calibration to finish |
+| `AUTO_TRIM_SET: ... is the baseline filament` | Use `AUTO_TRIM_SET CALIBRATION=<mm>` for PLA |
+| `AUTO_TRIM_SAVED_MESH: NAME is a bed mesh profile name` | Use letters, digits, `_`, `-` and `.` only |
+
+### Notices
+
+Lines starting `!!` do not stop the print:
 - `drift is 0.15 mm away from its learned value` (with `CHECK=AREA`): the bed check found a bigger change than usual for this filament. Expected after swapping or moving the plate; otherwise check that it is clean.
+- `saved mesh does not match the bed under this print`: the 5-point check of `MESH=SAVED` or `MESH=AUTO` failed, and a fresh KAMP mesh is probed instead. Save a new mesh if it keeps happening.
 - `no labelled objects, so KAMP cannot size the mesh to the print`: Label objects is off and zMod found no print area, so the whole bed is measured. Turn Label objects on.
-- `no room for a purge line outside the print area`: your parts fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
+- `MESH=SHAPE needs the shape mesh addon` or `MESH=SHAPE needs object outlines`: a KAMP mesh is used instead. Install the [addon](#shape-mesh-addon-optional) or turn Label objects on.
+- `no room for a purge line`: your parts fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`, or the AD5M has no edge lines. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
+- `saved mesh is now '...', but printer.cfg has no mesh with that name yet`: after `AUTO_TRIM_SAVED_MESH NAME=`. Save a mesh under that name.
+- `the bed did not settle within the soak calibration, so no mesh was saved`: from `AUTO_TRIM_MESH_CALIBRATE`. The saved mesh is unchanged; check the plate and try again.
 
-**Information lines** worth knowing:
+### Information lines
+
 - `the mesh ... is smaller than the part outlines`: the part is wider higher up than on its first layer (see [Mesh checks](#mesh-checks)). The print continues.
-- `the slicer does not report layer numbers`: add the Layer change G-code (see [Installation](#5-set-up-orcaslicer)).
-- `no labelled objects: zMod sized the mesh from the first-layer area it found in the file`: zMod 1.7.5 handled the missing labels.
+- `the slicer does not report layer numbers`: add the Layer change G-code (see [Installation step 5](#5-set-up-orcaslicer)).
+- `no labelled objects: zMod sized the mesh from the first-layer area it found in the file`: zMod 1.7.5 or newer handled the missing labels.
 
 ## Build plate
 
@@ -551,7 +630,7 @@ SAVE_VARIABLE VARIABLE=temp_test_max VALUE=140
 ```
 `temp_test_max` is used for filaments printed above 230 C. On the AD5X these are used by Auto Trim's trash-chute clean on any zMod version. With zMod's standard clean (AD5M, AD5M Pro, or `CLEAN=ZMOD`) they need zMod 1.7.4 or newer; zMod 1.7.1 always cools to 121 C and 151 C.
 
-**Swapping plates:** the mesh accounts for the thickness of a different plate automatically. A different surface may still want a different first-layer height (textured plates often print best slightly lower). A babystep correction on a PLA print with the new plate applies to every filament. If you alternate between plates, note the calibration for each and set it before printing, for example `AUTO_TRIM_SET CALIBRATION=0.21`.
+**Swapping plates:** the mesh accounts for the thickness of a different plate automatically. A different surface may still want a different first-layer height (textured plates often print best slightly lower). A babystep correction on a PLA print with the new plate applies to every filament. If you alternate between plates, note the calibration for each and set it before printing, for example `AUTO_TRIM_SET CALIBRATION=0.21`, and keep a saved mesh per plate with `AUTO_TRIM_SAVED_MESH NAME=`.
 
 ## Commands
 
@@ -562,10 +641,10 @@ Run these in the Fluidd or Mainsail console.
 | `AUTO_TRIM_STATUS` | Shows the version, your calibration, and the trim and learned drift of every filament | `AUTO_TRIM_STATUS` |
 | `AUTO_TRIM_SET CALIBRATION=<value>` | Sets your base offset by hand | `AUTO_TRIM_SET CALIBRATION=0.23` |
 | `AUTO_TRIM_SET MATERIAL=<type> TRIM=<value>` | Sets the adjustment of one filament by hand (not PLA: use `CALIBRATION=` for that) | `AUTO_TRIM_SET MATERIAL=PETG TRIM=0.03` |
-| `AUTO_TRIM_SOAK_CALIBRATE BED=<C>` | Measures how long your bed takes to settle, from a cold bed | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
-| `AUTO_TRIM_MESH_CALIBRATE BED=<C>` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED`, `MESH=AUTO` and `MESH=SHAPE` | `AUTO_TRIM_MESH_CALIBRATE BED=60` |
-| `AUTO_TRIM_SAVED_MESH [NAME=<profile>] [RESET=1]` | Shows or picks the saved mesh used by `MESH=SAVED`, `AUTO` and `SHAPE`, saved to by `AUTO_TRIM_MESH_CALIBRATE`, and kept loaded while idle. Kept across restarts; `RESET=1` goes back to `saved_profile` | `AUTO_TRIM_SAVED_MESH NAME=pei` |
+| `AUTO_TRIM_SOAK_CALIBRATE BED=<C> [POINTS=5]` | Measures how long your bed takes to settle, from a cold bed | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
 | `AUTO_TRIM_SOAK_ABORT` | Stops a running soak calibration | `AUTO_TRIM_SOAK_ABORT` |
+| `AUTO_TRIM_MESH_CALIBRATE BED=<C> [EXTRUDER=220] [POINTS=5] [SAVE=1] [PROBE_COUNT=X,Y] [FORCE=1]` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED`, `AUTO` and `SHAPE` | `AUTO_TRIM_MESH_CALIBRATE BED=60` |
+| `AUTO_TRIM_SAVED_MESH [NAME=<profile>] [RESET=1]` | Shows or picks the saved mesh (see [Saving a mesh](#saving-a-mesh-and-choosing-which-one)) | `AUTO_TRIM_SAVED_MESH NAME=pei` |
 | `AUTO_TRIM_SHAPE_MESH` | With the [shape mesh addon](#shape-mesh-addon-optional): a mesh probing only the grid points near the parts (`MESH=SHAPE` runs it) | `AUTO_TRIM_SHAPE_MESH PROFILE=auto` |
 
 `AUTO_TRIM_PREPARE` and `AUTO_TRIM_LEARN` run from the start and end G-code; you do not type them.
@@ -586,7 +665,8 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
 | `COOL_WIPE_STEP=70` | AD5X: wipe every this many degrees while the nozzle cools; 0 = only after the purge and at probing temperature |
 | `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print (default `wipe_count`) |
-| `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X |
+| `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X (`AUTO`, `TRASH` or `ZMOD`) |
+| `WIPE=<macro>` | Your own wipe macro, run after the reheat |
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
 
@@ -597,7 +677,7 @@ AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=AUTO
 
 ## Advanced settings
 
-These rarely need changing. They are at the top of each macro in `auto_trim.cfg`.
+These rarely need changing. They are at the top of each macro in `auto_trim.cfg`, with a comment above each.
 
 In `AUTO_TRIM`:
 
@@ -622,7 +702,7 @@ In `AUTO_TRIM_PREPARE`:
 | Setting | Default | What it does |
 |---|---|---|
 | `mesh` | `KAMP` | `KAMP`, `FULL`, `SAVED`, `AUTO` or `SHAPE` |
-| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE`, and kept loaded while idle |
+| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE`, unless `AUTO_TRIM_SAVED_MESH NAME=` picked another |
 | `keep_saved_mesh` | `True` | Keep the saved mesh loaded while the printer is idle, so zMod 1.7.8's `START_PRINT` does not build its own mesh. Loads only a mesh that matches `printer.cfg`, and only when no mesh is loaded |
 | `saved_max_spread` | 0.15 mm | Saved mesh: probe a fresh KAMP mesh if the 5 points disagree by more than this |
 | `auto_kamp_points` | 16 | `AUTO`: the largest KAMP mesh, in points, before the saved mesh is used |
@@ -637,6 +717,7 @@ In `AUTO_TRIM_PREPARE`:
 | `cool_wipe_step` | 70 C | AD5X: wipe every this many degrees while the nozzle cools |
 | `wipe_count` | `1` | AD5X: how many full passes over the rubber each wipe makes, for every wipe (1 to 10) |
 | `zmod_preclean` | `SKIP` | AD5X: `SKIP` zMod's pre-clean inside `START_PRINT`, or `KEEP` it. `KEEP` runs a copy of zMod 1.7's sequence, so check it after a zMod update |
+| `wipe_macro` | none | Your own wipe macro, run after the reheat |
 | `restore_tip` | automatic | Filament pushed back to the tip after the purge retraction, in mm: 3 on the AD5X, 0 on the AD5M. The wipes' retraction is added to it |
 | `purge` | on | Draw the purge line |
 | `purge_macro` | none | Your own purge macro |
@@ -658,45 +739,45 @@ Notes:
 - On multi-colour AD5X prints, the adjustment follows the filament in the first slot used, since that one prints the first layer.
 - Filament names come from the OrcaSlicer filament type, lowercased, with `-` turned into `_` (`PLA-CF` is stored as `pla_cf`).
 
-## zMod 1.7.5
+## zMod versions
 
-Auto Trim works with zMod 1.7.5. What changed there, and what it means:
+Auto Trim works on zMod 1.7.1 and newer. What later versions changed, and what it means:
+
+### zMod 1.7.5
 
 - **The print dialog's leveling option** is saved as `PRINT_LEVELING`. Leave leveling unticked: Auto Trim makes its own mesh, and stops before printing (with a message) if `PRINT_LEVELING` is on.
-- **Fast KAMP:** zMod now sizes the KAMP mesh from the print file. With labelled objects, the mesh covers your parts and their first layer. With a `.gcode.3mf` file it covers the first layer, so a part that is wider higher up gives the information line about part outlines, and the print continues.
+- **Fast KAMP:** zMod sizes the KAMP mesh from the print file. With labelled objects, the mesh covers your parts and their first layer. With a `.gcode.3mf` file it covers the first layer, so a part that is wider higher up gives the information line about part outlines, and the print continues.
 - **Labelled objects** are no longer needed by zMod, and Auto Trim works without them too: the purge line is planned outside the first-layer area zMod found in the file. Labels are still better, because they include the whole part outline.
 - **3MF files** (Orca sending `.gcode.3mf`) work: zMod unpacks the G-code and runs it, start G-code included.
-- **Screen:** GuppyScreen or HelixScreen. With the native Flashforge screen, zMod hands the print to the Flashforge firmware, which Auto Trim does not support.
 
-## zMod 1.7.7 and Klipper 14
+### zMod 1.7.7 and Klipper 14
 
-zMod 1.7.7 (1 December 2026) moves the AD5X and AD5M to Klipper 14. **Not yet run on a printer with zMod 1.7.7**; the checks below are the ones that could be made without one.
+zMod 1.7.7 moves the AD5X and AD5M to Klipper 14.
 
-- **`klipper13` becomes `klippernew`.** zMod 1.7.5 and 1.7.6 save `klipper13 = 1` when the new Klipper is in use; zMod 1.7.7 renames the setting to `klippernew` and removes the old one (its updater runs `sed s/klipper13/klippernew/g` on `variables.cfg`). Auto Trim used to read only `klipper13`. Since 3.9.18 it reads `klippernew` when that setting exists and `klipper13` when it does not, so it works on 1.7.5, 1.7.6 and 1.7.7, and a stale `klipper13` left beside `klippernew = 0` (native Klipper) is ignored.
-- **What the setting decides:** where the probe result comes from. The new Klipper reports the contact estimate as `printer.probe.last_probe_position` (the probe's offsets already applied); native Klipper 12 has only `last_z_result`. Klipper 14 still provides `last_z_result` but marks it deprecated ("will be removed in the near future"), and on Klipper 13 and 14 it equals the contact estimate plus the probe's `z_offset`. So reading the wrong one did not change the bed check (the check compares a probe with a mesh point, and the offset is on both sides), but it changed the probe values printed and recorded by the soak calibration, and it would have stopped working when Klipper removes `last_z_result`.
-- **Nothing else in Auto Trim depends on what Klipper 14 changed.** The other changes in Klipper's own list (position lists with extra components, removed `max_accel_to_decel`, the PID calibration fix, input shaper definitions) are not used by it; it reads `homing_origin.z` and `axis_minimum`/`axis_maximum`, which are unchanged.
-- **The shape mesh addon** (1.2.0) needs no change: its tests already run against Klipper 14's `bed_mesh.py`, byte for byte as zMod ships it.
-- **Tests** (`tests/`, `pip install -r tests/requirements.txt`, then `python3 -m pytest tests`): the two probe macros are rendered with Klipper's template environment and a probe that behaves like Klipper 13 and 14, under each variable layout, including a Klipper without `last_z_result`.
+- **`klipper13` becomes `klippernew`.** zMod 1.7.5 and 1.7.6 save `klipper13 = 1` when the new Klipper is in use; zMod 1.7.7 renames the setting to `klippernew` and removes the old one. Auto Trim reads `klippernew` when that setting exists and `klipper13` when it does not, so it works on every version, and a stale `klipper13` left beside `klippernew = 0` (native Klipper) is ignored.
+- **What the setting decides:** where the probe result comes from. The new Klipper reports the contact estimate as `printer.probe.last_probe_position` (the probe's offsets already applied); native Klipper 12 has only `last_z_result`, which Klipper 14 marks as deprecated.
+- **Nothing else in Auto Trim depends on what Klipper 14 changed.** The other changes (position lists with extra components, removed `max_accel_to_decel`, the PID calibration fix, input shaper definitions) are not used by it.
+- **The shape mesh addon** needs no change: its tests run against Klipper 14's `bed_mesh.py`, byte for byte as zMod ships it.
 
 ### zMod 1.7.8: no SKIP_LEVELING
 
-zMod 1.7.8 removed `SKIP_LEVELING` from `START_PRINT` (it is already gone in later 1.7.7 development builds). Its `START_PRINT` now probes a full mesh whenever no mesh is loaded, at print temperature, before Auto Trim starts, and stores it as `auto`. Auto Trim clears the mesh at the end of every print, so with the old start line this happened on every print, and the mesh zMod stored replaced your saved `auto` mesh for the session.
+zMod 1.7.8 removed `SKIP_LEVELING` from `START_PRINT`. Its `START_PRINT` probes a full mesh whenever no mesh is loaded, at print temperature, before Auto Trim starts, and stores it as `auto`. Auto Trim clears the mesh at the end of every print, so without help this would happen on every print, and the mesh zMod stored would replace your saved `auto` mesh for the session.
 
-From 3.9.20 the usual start line is enough on every zMod version:
+The usual start line is enough on every zMod version:
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
 ```
-Auto Trim keeps your saved mesh (`saved_profile`, `auto` unless you changed it) loaded whenever the printer is idle: about 5 s after Klipper starts, and about 5 s after each print ends (zMod unloads the print's mesh then). zMod's `START_PRINT` finds a mesh loaded (`No need for leveling. Loaded profile: auto`) and skips its own; Auto Trim then clears it and meshes as before. It loads only a mesh that matches the one in `printer.cfg` and only when no mesh is loaded, so it never loads a mesh zMod built. It needs a saved mesh: make one once with `AUTO_TRIM_MESH_CALIBRATE BED=60` (your bed temperature). `keep_saved_mesh: False` turns it off.
+Auto Trim keeps your saved mesh loaded whenever the printer is idle: about 5 s after Klipper starts, and about 5 s after each print ends (zMod unloads the print's mesh then). zMod's `START_PRINT` finds a mesh loaded (`No need for leveling. Loaded profile: auto`) and skips its own; Auto Trim then clears it and meshes as before. It loads only a mesh that matches the one in `printer.cfg` and only when no mesh is loaded, so it never loads a mesh zMod built. It needs a saved mesh: make one once with `AUTO_TRIM_MESH_CALIBRATE BED=60` (your bed temperature). `keep_saved_mesh: False` turns it off.
 
 `MESH=auto` on `START_PRINT` (zMod's option: load that saved mesh) also works and covers a print started within a few seconds of a restart, but is not needed.
 
-If zMod does probe its own mesh (a print started within a few seconds of a restart), Auto Trim says nothing about it from 3.9.22 and carries on; a mesh zMod built under the saved name is not used by `MESH=SAVED` or `MESH=AUTO` (they use a KAMP mesh for that print).
+If zMod does probe its own mesh (a print started within a few seconds of a restart), Auto Trim says nothing about it and carries on; a mesh zMod built under the saved name is not used by `MESH=SAVED` or `MESH=AUTO` (they use a KAMP mesh for that print).
 
 ## Shape mesh addon (optional)
 
-**New in 3.9.14; use addon 1.0.1 or later (3.9.15); 1.2.0 adds the dense base mesh (3.9.17).** An optional addon for zMod that adds `MESH=SHAPE`: a mesh that probes only the grid points near your parts, instead of every point of the rectangle around them. Auto Trim works exactly as before without it.
+An optional addon for zMod that adds `MESH=SHAPE`: a mesh that probes only the grid points near your parts, instead of every point of the rectangle around them. Auto Trim works exactly as before without it. Use addon 1.2.0 or later (the current version is in its [README](addons/auto_trim_shape_mesh/README.md) and its release zip).
 
-### What it does
+### What the addon does
 
 KAMP measures the **rectangle** around everything you print. Klipper's bed mesh has to be a full rectangular grid, so every point of that rectangle is probed, even where nothing is printed. For a part that runs diagonally across the bed, that rectangle is almost the whole bed.
 
@@ -705,10 +786,10 @@ Example: a side panel running from one corner of an AD5X bed to the other covers
 `MESH=SHAPE`:
 1. Reads your parts' outlines from the print file (Orca writes them when **Label objects** is on).
 2. Lays out the same grid KAMP would, then probes only the points under or near the parts: within one grid spacing, so the mesh is anchored right up to the parts' edges. For the side panel: **48 of the 81 points**.
-3. Fills the other points from your saved full-bed mesh (`auto`, made by `AUTO_TRIM_MESH_CALIBRATE`), first aligned to the fresh points: the saved mesh is shifted and tilted to match them, so it fits the bed as it is today.
+3. Fills the other points from your saved full-bed mesh (made by `AUTO_TRIM_MESH_CALIBRATE`), first aligned to the fresh points: the saved mesh is shifted and tilted to match them, so it fits the bed as it is today.
 4. Hands Klipper the complete 9 x 9 mesh.
 
-Under the parts the mesh comes from fresh probing; nothing is printed at the filled points. With a saved mesh denser than the probe grid (addon 1.2.0, see [Dense base mesh](#dense-base-mesh-for-the-shape-mesh-3917)), the final mesh is built on that mesh's grid instead, so it carries the plate's finer hills and valleys, aligned to today's probes. In testing with Klipper's own mesh code, the side panel's mesh was as accurate under the part as probing all 81 points (largest error 0.005 mm against 0.006 mm), with 40% fewer touches.
+Under the parts the mesh comes from fresh probing; nothing is printed at the filled points. With a saved mesh denser than the probe grid (see [Dense base mesh](#dense-base-mesh)), the final mesh is built on that mesh's grid instead, so it carries the plate's finer hills and valleys, aligned to today's probes. In testing with Klipper's own mesh code, the side panel's mesh was as accurate under the part as probing all 81 points (largest error 0.005 mm against 0.006 mm), with 40% fewer touches.
 
 The console shows what it did:
 ```
@@ -717,15 +798,15 @@ AUTO TRIM SHAPE MESH: probed 48 points, filled 33 from the saved mesh 'auto' (sh
 ```
 If the saved mesh is off from the fresh points by more than 0.06 mm anywhere, it no longer matches the bed (a different plate, re-levelled screws), and you are told to refresh it with `AUTO_TRIM_MESH_CALIBRATE`. Without a saved mesh, the other points are filled from the probed points; that works, but a saved mesh fills them better.
 
-### Requirements
+### Addon requirements
 
-- zMod (AD5X or AD5M). The addon is a small Klipper module (Python); it is not available for the Forge-X or Kiln OS editions.
+- zMod (AD5X or AD5M). The addon is a small Klipper module (Python); it is not available for the Forge-X edition.
 - **Label objects** on in OrcaSlicer (Others > Label objects), so the print file contains the parts' outlines. Without them `MESH=SHAPE` uses a KAMP mesh, with a warning.
 - Recommended: a saved full-bed mesh, `AUTO_TRIM_MESH_CALIBRATE BED=60` (your bed temperature).
 
-### Installing it
+### Installing the addon
 
-1. Download the `addons/auto_trim_shape_mesh` folder from this repository and upload the whole folder to `mod_data` (Fluidd or Mainsail: Configuration), so you have `mod_data/auto_trim_shape_mesh/`.
+1. Download `auto_trim_shape_mesh_addon_<version>.zip` from [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases) (or the `addons/auto_trim_shape_mesh` folder of this repository) and upload the whole `auto_trim_shape_mesh` folder to `mod_data` (Fluidd or Mainsail: Configuration), so you have `mod_data/auto_trim_shape_mesh/`.
 2. Over SSH, run its installer:
    ```sh
    sh /usr/data/config/mod_data/auto_trim_shape_mesh/install_shape_mesh.sh
@@ -743,7 +824,7 @@ If the saved mesh is off from the fresh points by more than 0.06 mm anywhere, it
 
 `AUTO_TRIM_SHAPE_MESH` can also be run on its own during a print setup, like a mesh command. Its settings (how far from the parts to probe, the saved profile, the warning limit) are in `auto_trim_shape_mesh.cfg`, all with working defaults.
 
-### Removing it
+### Removing the addon
 
 1. Remove the `[include auto_trim_shape_mesh/auto_trim_shape_mesh.cfg]` line from `mod_data/user.cfg` **first**.
 2. Over SSH:
@@ -755,7 +836,7 @@ If the saved mesh is off from the fresh points by more than 0.06 mm anywhere, it
 
 Without the addon, `MESH=SHAPE` uses a KAMP mesh and says so (`MESH=SHAPE needs the shape mesh addon`), so a print never fails because the addon is missing. Change the start line back to `MESH=KAMP` to remove the warning.
 
-### What happens when you update other things
+### Updates and the addon
 
 - **Auto Trim:** replacing `auto_trim.cfg` does not touch the addon. If an Auto Trim release changes the addon, its release notes say so: upload the new folder, rerun the installer and reboot.
 - **zMod updates** (from Fluidd or Mainsail): the addon's link is an extra file in zMod's Klipper folder; zMod's update keeps it and is not blocked by it. Nothing to do.
@@ -763,6 +844,20 @@ Without the addon, `MESH=SHAPE` uses a KAMP mesh and says so (`MESH=SHAPE needs 
 - **A Klipper or zMod change to how meshes or probing work inside Klipper:** the addon uses Klipper's own mesh and probing code, so such a change could stop `MESH=SHAPE` working, with an error at the mesh step. Switch the start line to `MESH=KAMP` until an updated addon is out.
 - **Deep Calibration 10.2.4 or later** includes the same module and installs it with its own installer: there is no need to install the addon separately. If you do both, the last installer's copy is used (they are the same file).
 - **Stock firmware updates** and new **OrcaSlicer** versions do not affect the addon, as long as Label objects stays on.
+
+## Updating Auto Trim
+
+1. Download the latest `zmod_auto_trim_v<version>_release.zip` from [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases).
+2. Upload its `auto_trim.cfg` to `mod_data`, replacing the old one.
+3. `RESTART`, then check the version with `AUTO_TRIM_STATUS`.
+
+Your calibration, trims, soak calibrations and saved-mesh choice are kept: they live in zMod's `variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of `auto_trim.cfg`, set them again in the new file. Read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
+
+New releases are published automatically: when the version in `auto_trim.cfg` changes on `main`, a GitHub workflow creates the release with the notes from `CHANGELOG.md`, and a second one attaches the two zips (Auto Trim and the shape mesh addon).
+
+## Forge-X edition
+
+Printers running [Forge-X](https://github.com/DrA1ex/ff5m) (AD5M and AD5M Pro) use their own edition of Auto Trim, kept on the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch of this repository. It follows the same ideas (calibration plus trims, learning from babysteps, KAMP, saved meshes, the bed soak and the purge line) using Forge-X's own nozzle clean, KAMP, load cell and settings. Its README on that branch has the installation steps. This zMod edition stops with a message if it is installed on Forge-X.
 
 ## Deep Calibration
 
@@ -780,13 +875,19 @@ Please include:
 - the console lines from the print start, from `START_PRINT` to `AUTO TRIM: ready to print` (all lines starting `AUTO TRIM` are the most useful),
 - your OrcaSlicer start, layer change and end G-code.
 
-## Files
+## Repository files
 
-- `auto_trim.cfg`: the Auto Trim macros
-- `README.md`: this document
-- `CHANGELOG.md`: release history
-- `tests/` (in the repository, not in the release zip): tests for how Auto Trim picks the probe field under zMod 1.7.5, 1.7.6 and 1.7.7
-- `addons/auto_trim_shape_mesh/`: the optional [shape mesh addon](#shape-mesh-addon-optional) (module, config, installer, uninstaller, tests)
+| Path | What it is |
+|---|---|
+| `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
+| `README.md` | This document |
+| `CHANGELOG.md` | Release history; each release's notes come from here |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, and the rubber wipe with `wipe_count`. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
+| `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
+| `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |
+
+The Auto Trim release zip holds `auto_trim.cfg`, `README.md`, `CHANGELOG.md` and the addon folder; `tests/` and `.github/` stay in the repository. Other branches: [`beta`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/beta) (Deep Calibration) and [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) (the Forge-X edition).
 
 ## Credits
 
