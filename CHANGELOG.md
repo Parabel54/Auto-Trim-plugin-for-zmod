@@ -8,6 +8,16 @@ Auto Trim for Forge-X is a separate edition of Auto Trim for zMod, adapted to th
 
 The version is in the header of `auto_trim.cfg`, in the README, and shown by `AUTO_TRIM_STATUS` (as `forgex-` followed by the version).
 
+## 1.5.1 (2026-12-17)
+
+Same purge line change as Auto Trim for zMod 3.9.23.
+
+### Changed
+- The purge line goes in the side strip with the most room (the front when it ties). Before, the front was used whenever it had a few millimetres of room, so a skirt running close to the front could end up under the line.
+
+### Added
+- Skirts and brims are kept clear of the purge line: `FIRST_LAYER_MIN=x,y FIRST_LAYER_MAX=x,y` on `AUTO_TRIM_PREPARE` (OrcaSlicer `first_layer_print_min` / `first_layer_print_max`: parts, skirt, brim, supports and wipe tower) are kept `footprint_clearance` (5 mm) away. Without labelled objects the box is enough to plan the line.
+
 ## 1.5.0 (2026-12-17)
 
 Brings the Forge-X edition up to Auto Trim for zMod 3.9.22, where it applies to the AD5M, and makes it work on Forge-X 1.4.2.

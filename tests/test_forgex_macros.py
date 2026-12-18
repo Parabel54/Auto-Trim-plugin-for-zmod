@@ -352,5 +352,53 @@ class ProbeSpeedTests(unittest.TestCase):
         self.assertEqual(out.strip(), '_AUTO_TRIM_BED_MESH_NATIVE PROBE_SPEED=3')
 
 
+class PurgePlanTests(unittest.TestCase):
+    """The purge line keeps clear of the parts and the slicer's first-layer box, on the side with the most room."""
+
+    def plan(self, objects, footprint=()):
+        state = state_for(objects=objects)
+        state['gcode_macro _AUTO_TRIM_PURGE']['footprint'] = list(footprint)
+        out = render('_AUTO_TRIM_PURGE_PLAN', state)
+        m = re.search(r'planned on the (\w+) side.*from X([-\d.]+) Y([-\d.]+) to X([-\d.]+) Y([-\d.]+)', out)
+        return (m.group(1), [float(v) for v in m.groups()[1:]]) if m else None, out
+
+    @staticmethod
+    def part(x0, y0, x1, y1):
+        return [{'name': 'part', 'polygon': [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}]
+
+    def test_long_part_front_to_back_goes_to_a_side(self):
+        got, out = self.plan(self.part(-15, -90, 15, 90))
+        self.assertIn(got[0], ('left', 'right'), out)
+
+    def test_front_wins_a_tie(self):
+        got, _ = self.plan(self.part(-40, -40, 40, 40))
+        self.assertEqual(got[0], 'front')
+
+    def test_line_stays_clear_of_the_skirt(self):
+        skirt = (-70, -50, 70, 50)
+        got, out = self.plan(self.part(-30, -30, 30, 30), footprint=skirt)
+        x0, y0, x1, y1 = got[1]
+        clear = (max(x0, x1) < skirt[0] - 5 or min(x0, x1) > skirt[2] + 5
+                 or max(y0, y1) < skirt[1] - 5 or min(y0, y1) > skirt[3] + 5)
+        self.assertTrue(clear, out)
+        self.assertIn('first layer with skirt and brim', out)
+
+    def test_first_layer_box_alone_plans_a_line(self):
+        got, out = self.plan([], footprint=(-40, -40, 40, 40))
+        self.assertIsNotNone(got, out)
+
+    def test_no_area_known_skips(self):
+        got, out = self.plan([])
+        self.assertIsNone(got)
+        self.assertIn('purge skipped', out)
+
+    def test_start_line_passes_the_box(self):
+        out = prepare({'FIRST_LAYER_MIN': '-50,-40.5', 'FIRST_LAYER_MAX': '50,40'})
+        self.assertIn('VARIABLE=footprint VALUE="[-50.0, -40.5, 50.0, 40.0]"', out)
+        out = prepare({'FIRST_LAYER_MIN': '{first_layer_print_min[0]}', 'FIRST_LAYER_MAX': '1,2'})
+        self.assertIn('VALUE="[]"', out)
+        self.assertIn('not understood', out)
+
+
 if __name__ == '__main__':
     unittest.main()

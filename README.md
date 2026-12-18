@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5M and AD5M Pro printers running Forge-X.
 
-Forge-X edition, version 1.5.0 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch.
+Forge-X edition, version 1.5.1 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch.
 
 ## Contents
 
@@ -121,14 +121,14 @@ Type `RESTART` in the console. Then type `AUTO_TRIM_STATUS`: you should see a li
 **Machine start G-code** (Printer settings > Machine G-code > Machine start G-code). Replace everything with:
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=1
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]}
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
 | Line | What it does |
 |---|---|
 | `START_PRINT ... SKIP_LEVELING=1` | Forge-X's own start: homes the printer and heats the bed and nozzle. `SKIP_LEVELING=1` stops it meshing here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. Write `1`, not `True`: Forge-X reads it as a number |
-| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. Options go at the end of this line (see [Start options](#start-options)) |
+| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
 With `SKIP_LEVELING=1` and no mesh loaded, Forge-X 1.4.2 prints a warning that no bed mesh is loaded. That is expected: Auto Trim makes the mesh a moment later.
@@ -434,14 +434,16 @@ Use the bed temperature you print at. The nozzle is held at Forge-X's cleaning c
 
 Before printing, Auto Trim draws a short purge line to prime the nozzle. It is placed outside the whole print area, so it cannot run into parts, supports, brims or skirts:
 
-- The print area is every labelled part plus a clearance of 10 mm (`purge_clearance`). Object outlines from the slicer may not include supports, brims or skirts; the clearance covers them.
-- The line goes in the free strip between that area and the edge of the bed, halfway across the strip, centred on the parts. The front is used when it has room. Otherwise the back, left or right side with the most room is used.
-- If the parts plus clearance leave no room on any side, the purge is skipped with a notice and the print continues.
-- Without labelled objects (Label objects off in OrcaSlicer), the print area is unknown and a line could run under the print, so the purge is skipped with a notice.
+- The area to keep clear is every labelled part plus 10 mm (`purge_clearance`), and everything else printed on the first layer (skirt, brim, supports, wipe tower) plus 5 mm (`footprint_clearance`).
+- The line goes in the side strip between that area and the edge of the bed with the most room (the front when it ties), halfway across the strip, so it is as far from the print as the bed allows.
+- If no side has room, the purge is skipped with a notice and the print continues.
+- With neither labelled objects nor the first-layer box, the print area is unknown and a line could run under the print, so the purge is skipped with a notice.
+
+**Skirts and brims:** Klipper only knows the outlines of the parts; a skirt or brim is not a part. The slicer knows where they are: OrcaSlicer's `first_layer_print_min` and `first_layer_print_max` are the corners of the box around everything printed on the first layer, skirt, brim, supports and wipe tower included. The start line in [Installation step 5](#5-set-up-orcaslicer) passes them as `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX`. Without them, only the parts plus `purge_clearance` are kept clear, so a skirt or brim wider than 10 mm can meet the line: add them to your start line, or raise `purge_clearance`. Values the macro cannot read are ignored with an information line.
 
 The nozzle is reheated while hovering above the start of the line, so any ooze lands where the line begins. The console shows where the line goes:
 ```
-AUTO TRIM: purge line planned on the front side, outside the print area (parts X-30 to 30 Y-20 to 20 plus 10.0 mm clearance), from X-15.0 Y-67.5 to X15.0 Y-67.5
+AUTO TRIM: purge line planned on the front side, outside the print area (parts X-30 to 30 Y-20 to 20 plus 10.0 mm, first layer with skirt and brim X-37.0 to 37.0 Y-27.0 to 27.0 plus 5.0 mm), from X-15.0 Y-68.5 to X15.0 Y-68.5
 ```
 
 **Your own purge macro:** `PURGE_MACRO=<macro>` on the `AUTO_TRIM_PREPARE` line runs your macro instead of the built-in line. It runs at the same point (after the reheat, at print temperature, with the offset set) and receives the planned position outside the print area as `X0`, `Y0`, `X1` and `Y1`, which it can use or ignore. If the macro does not exist, the print stops before heating.
@@ -489,7 +491,7 @@ Lines starting `!!` do not stop the print:
 - `drift is 0.15 mm away from its learned value` (with `CHECK=AREA`): the bed check found a bigger change than usual for this filament. Expected after swapping or moving the plate; otherwise check that it is clean.
 - `saved mesh does not match the bed under this print`: the 5-point check of `MESH=SAVED` or `MESH=AUTO` failed, and a fresh KAMP mesh is probed instead. Save a new mesh if it keeps happening.
 - `no labelled objects, so KAMP cannot size the mesh to the print`: Label objects is off in Orca, so the whole bed is mapped. Turn it on.
-- `no room for a purge line outside the print area`: the parts plus clearance fill the bed. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
+- `no room for a purge line outside the print area`: the parts, skirt and brim plus clearance fill the bed. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 - `saved mesh is now '...', but printer.cfg has no mesh with that name yet`: after `AUTO_TRIM_SAVED_MESH NAME=`. Save a mesh under that name.
 - `the bed did not settle within the soak calibration, so no mesh was saved`: from `AUTO_TRIM_MESH_CALIBRATE`. The saved mesh is unchanged; check the plate and try again.
 
@@ -546,13 +548,14 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `SOAK=AUTO`, `SOAK=300`, `SOAK=OFF` | Bed heat soak: as long as the bed needs, a fixed time, or none |
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
+| `FIRST_LAYER_MIN=x,y`, `FIRST_LAYER_MAX=x,y` | The box around the whole first layer (skirt, brim, supports, wipe tower), kept clear by the purge line. In OrcaSlicer: `{first_layer_print_min[0]},{first_layer_print_min[1]}` and `{first_layer_print_max[0]},{first_layer_print_max[1]}` |
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
 | `WIPE=<macro>` | Your own wipe macro, run after the purge |
 
 Example: soak as long as the bed needs, then use the saved mesh for large prints:
 ```
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=AUTO
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
 ```
 
 ## Advanced settings
@@ -596,7 +599,8 @@ In `AUTO_TRIM_PREPARE`:
 | `purge` | on | Draw the purge line |
 | `purge_macro` | none | Your own purge macro |
 | `wipe_macro` | none | Your own wipe macro, run after the purge |
-| `purge_clearance` | 10 mm | Space kept clear around your parts, for supports, brims and skirts |
+| `purge_clearance` | 10 mm | Space kept clear around your parts. Covers skirts and brims up to that width when the start line does not pass the first-layer box |
+| `footprint_clearance` | 5 mm | Space kept clear around the first-layer box (skirt, brim, supports, wipe tower) from `FIRST_LAYER_MIN` / `FIRST_LAYER_MAX` |
 | `purge_length` | 30 mm | Length of the purge line |
 | `purge_amount` | 30 mm | Filament extruded for it |
 | `purge_height` | 0.8 mm | Nozzle height for it |
@@ -626,7 +630,7 @@ Auto Trim checks at the start of every print that the Forge-X commands it needs 
 2. Your calibration, trims and soak calibrations are kept: they live in `auto_trim_variables.cfg`. If you changed settings at the top of the old `auto_trim.cfg`, set them again in the new file.
 3. On Forge-X 1.4.2, set `bed_mesh_validation` to 0 ([Installation step 3](#3-set-the-forge-x-settings)).
 
-The start and end G-code are unchanged. Auto Trim for Forge-X 1.4.0 does not work on Forge-X 1.4.2: every print stops at the start with an unknown `_PRINT_STATUS` command. 1.5.0 fixes that.
+From 1.5.1, add `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` to the `AUTO_TRIM_PREPARE` line ([Installation step 5](#5-set-up-orcaslicer)) so the purge line keeps clear of skirts and brims; the rest of the start and end G-code is unchanged. Auto Trim for Forge-X 1.4.0 does not work on Forge-X 1.4.2: every print stops at the start with an unknown `_PRINT_STATUS` command. 1.5.0 fixes that.
 
 ## Reporting problems
 
