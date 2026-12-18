@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.22 (2026-12-16). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
+Version 3.9.23 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
 
 ## Contents
 
@@ -135,20 +135,20 @@ Type `RESTART` in the console. Then type `AUTO_TRIM_STATUS`: you should see a li
 **Machine start G-code** (Printer settings > Machine G-code > Machine start G-code). Replace everything with:
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]}
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
 | Line | What it does |
 |---|---|
 | `START_PRINT ... SKIP_LEVELING=True` | zMod's own start: homes the printer and heats the bed and nozzle. It must not mesh here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. `SKIP_LEVELING=True` stops it on zMod 1.7.7 and older. zMod 1.7.8 removed `SKIP_LEVELING`; the same line still works there (see [zMod 1.7.8](#zmod-178-no-skip_leveling)) |
-| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. Options go at the end of this line (see [Start options](#start-options)) |
+| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
 Options such as `SOAK=` and `MESH=` always go at the end of the `AUTO_TRIM_PREPARE` line, never on `START_PRINT` (zMod reads `MESH=` there as the name of a saved mesh to load). For example, with the bed heat soak and the [shape mesh addon](#shape-mesh-addon-optional):
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=True
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=SHAPE
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
@@ -537,22 +537,23 @@ There is no trash chute, so Auto Trim uses zMod's standard nozzle clean (wipe ho
 Before printing, Auto Trim draws a purge line to prime the nozzle. It is placed outside your whole print area, so it cannot run into parts, supports, brims or skirts.
 
 **Where it goes:**
-1. The print area is every labelled part plus 10 mm of clearance (`purge_clearance`). The slicer's part outlines may not include supports, brims or skirts; the clearance covers them.
-2. The line is drawn in the free strip between that area and the edge of the bed, halfway across the strip and centred on your parts.
-3. The front is used when it has room. Otherwise the back, left or right side with the most room is used.
+1. The area to keep clear is every labelled part plus 10 mm (`purge_clearance`), and everything else printed on the first layer (skirt, brim, supports, wipe tower) plus 5 mm (`footprint_clearance`).
+2. The line is drawn in the side strip between that area and the edge of the bed with the most room (the front when it ties), halfway across the strip, so it is as far from the print as the bed allows.
+
+**Skirts and brims:** Klipper only knows the outlines of the parts; a skirt or brim is not a part. The slicer knows where they are: OrcaSlicer's `first_layer_print_min` and `first_layer_print_max` are the corners of the box around everything printed on the first layer, skirt, brim, supports and wipe tower included. The start line in [Installation step 5](#5-set-up-orcaslicer) passes them as `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX`. Without them, only the parts plus `purge_clearance` are kept clear, so a skirt or brim wider than 10 mm can meet the line: add them to your start line, or raise `purge_clearance`. Values the macro cannot read (another slicer that does not fill them in) are ignored with an information line.
 
 The console shows where it goes:
 ```
-AUTO TRIM: purge line planned on the front side, outside the print area (parts X80 to 140 Y90 to 130 plus 10.0 mm clearance), from X95.0 Y40.0 to X125.0 Y40.0
+AUTO TRIM: purge line planned on the front side, outside the print area (parts X80 to 140 Y90 to 130 plus 10.0 mm, first layer with skirt and brim X73.0 to 147.0 Y83.0 to 137.0 plus 5.0 mm), from X95.0 Y39.0 to X125.0 Y39.0
 ```
 
-**When there is no room** (your parts plus clearance fill the bed): on the AD5X, one of zMod's stock edge lines at the very edge of the bed is used instead. It tries your zMod `CLEAR=` choice first, then the rear line `_CLEAR1` (which loops back to catch strings), the right-side line `_CLEAR4` and the front lines, and uses the first that stays 3 mm clear of your parts (`edge_clearance`). If your parts reach every edge line, the purge is skipped with a notice and the print continues. On the AD5M there are no edge lines, so the purge is skipped with a notice. `purge_fallback: OFF` always skips instead of using an edge line.
+**When there is no room** (your parts plus clearance fill the bed): on the AD5X, one of zMod's stock edge lines at the very edge of the bed is used instead. It tries your zMod `CLEAR=` choice first, then the rear line `_CLEAR1` (which loops back to catch strings), the right-side line `_CLEAR4` and the front lines, and uses the first that stays 3 mm clear of your parts (`edge_clearance`). An edge line also has to stay clear of the skirt and brim, when the start line passes them. If your parts reach every edge line, the purge is skipped with a notice and the print continues. On the AD5M there are no edge lines, so the purge is skipped with a notice. `purge_fallback: OFF` always skips instead of using an edge line.
 
-**Without labelled objects:** with zMod 1.7.5 or newer, Auto Trim uses the first-layer area zMod finds in the print file and plans the line outside it, as with labels. With older zMod, or when zMod found no area, the print area is unknown, and a line across the bed could run under the print: a stock edge line is used instead on the AD5X, and the purge is skipped on the AD5M. Turning Label objects on gives the best placement.
+**Without labelled objects:** the first-layer box from the start line is enough to plan the line. Without it, with zMod 1.7.5 or newer, Auto Trim uses the first-layer area zMod finds in the print file and plans the line outside it. With older zMod, or when zMod found no area, the print area is unknown, and a line across the bed could run under the print: a stock edge line is used instead on the AD5X, and the purge is skipped on the AD5M. Turning Label objects on gives the best placement.
 
 **Your own purge macro:** `PURGE_MACRO=<macro>` on the `AUTO_TRIM_PREPARE` line runs your macro instead of the built-in line, for example one that loops back to catch the string PETG leaves:
 ```
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} PURGE_MACRO=MY_PURGE
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} PURGE_MACRO=MY_PURGE
 ```
 It runs at the same point as the built-in line: after the reheat, at print temperature, with the offset set. It receives the planned position outside the print area as `X0`, `Y0`, `X1` and `Y1`, which it can use or ignore. If the macro does not exist, the print stops before heating. zMod's stock edge lines (`_CLEAR1` to `_CLEAR4`) draw outside the bed, so with `PURGE_MACRO=_CLEAR1`, for example, nothing is planned inside the bed and the purge always runs.
 
@@ -604,7 +605,7 @@ Lines starting `!!` do not stop the print:
 - `saved mesh does not match the bed under this print`: the 5-point check of `MESH=SAVED` or `MESH=AUTO` failed, and a fresh KAMP mesh is probed instead. Save a new mesh if it keeps happening.
 - `no labelled objects, so KAMP cannot size the mesh to the print`: Label objects is off and zMod found no print area, so the whole bed is measured. Turn Label objects on.
 - `MESH=SHAPE needs the shape mesh addon` or `MESH=SHAPE needs object outlines`: a KAMP mesh is used instead. Install the [addon](#shape-mesh-addon-optional) or turn Label objects on.
-- `no room for a purge line`: your parts fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`, or the AD5M has no edge lines. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
+- `no room for a purge line`: your parts, skirt and brim fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`, or the AD5M has no edge lines. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 - `saved mesh is now '...', but printer.cfg has no mesh with that name yet`: after `AUTO_TRIM_SAVED_MESH NAME=`. Save a mesh under that name.
 - `the bed did not settle within the soak calibration, so no mesh was saved`: from `AUTO_TRIM_MESH_CALIBRATE`. The saved mesh is unchanged; check the plate and try again.
 
@@ -667,12 +668,13 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print (default `wipe_count`) |
 | `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X (`AUTO`, `TRASH` or `ZMOD`) |
 | `WIPE=<macro>` | Your own wipe macro, run after the reheat |
+| `FIRST_LAYER_MIN=x,y`, `FIRST_LAYER_MAX=x,y` | The box around the whole first layer (skirt, brim, supports, wipe tower), kept clear by the purge line. In OrcaSlicer: `{first_layer_print_min[0]},{first_layer_print_min[1]}` and `{first_layer_print_max[0]},{first_layer_print_max[1]}` |
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
 
 Example: soak as long as the bed needs, then use the saved mesh for large prints:
 ```
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=AUTO
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
 ```
 
 ## Advanced settings
@@ -722,7 +724,8 @@ In `AUTO_TRIM_PREPARE`:
 | `purge` | on | Draw the purge line |
 | `purge_macro` | none | Your own purge macro |
 | `purge_fallback` | `EDGE` | No room for the line: a stock edge line (`EDGE`) or no purge (`OFF`) |
-| `purge_clearance` | 10 mm | Space kept clear around your parts, for supports, brims and skirts |
+| `purge_clearance` | 10 mm | Space kept clear around your parts. Covers skirts and brims up to that width when the start line does not pass the first-layer box |
+| `footprint_clearance` | 5 mm | Space kept clear around the first-layer box (skirt, brim, supports, wipe tower) from `FIRST_LAYER_MIN` / `FIRST_LAYER_MAX` |
 | `edge_clearance` | 3 mm | Space an edge line must keep from your parts. Small on purpose: edge lines are only used when the parts nearly fill the bed, so a brim wider than this near the edge can still meet one |
 | `purge_length` | 30 mm | Length of the purge line |
 | `purge_amount` | 30 mm | Filament extruded for it |
@@ -819,7 +822,7 @@ If the saved mesh is off from the fresh points by more than 0.06 mm anywhere, it
 4. **Reboot the printer.** Klipper's `RESTART` does not load new Python code.
 5. Use it on the `AUTO_TRIM_PREPARE` line in Orca's start G-code:
    ```
-   AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} SOAK=AUTO MESH=SHAPE
+   AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
    ```
 
 `AUTO_TRIM_SHAPE_MESH` can also be run on its own during a print setup, like a mesh command. Its settings (how far from the parts to probe, the saved profile, the warning limit) are in `auto_trim_shape_mesh.cfg`, all with working defaults.
@@ -882,7 +885,7 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history; each release's notes come from here |
-| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, and the rubber wipe with `wipe_count`. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, and where the purge line goes. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
 | `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
 | `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |

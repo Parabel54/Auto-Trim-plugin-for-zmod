@@ -3,6 +3,14 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.23] - 2026-12-17
+
+### Changed
+- The purge line goes in the side strip with the most room (the front when it ties), as far from the print as the bed allows. Before, the front was used whenever it had a few millimetres of room, so a skirt running close to the front could end up under the line.
+
+### Added
+- Skirts and brims are kept clear of the purge line. `FIRST_LAYER_MIN=x,y FIRST_LAYER_MAX=x,y` on `AUTO_TRIM_PREPARE` (OrcaSlicer: `{first_layer_print_min[0]},{first_layer_print_min[1]}` and `{first_layer_print_max[0]},{first_layer_print_max[1]}`) give the box around everything printed on the first layer: parts, skirt, brim, supports and wipe tower. The line keeps `footprint_clearance` (5 mm) from it, and the stock edge lines must stay clear of it too. Without labelled objects the box is enough to plan the line. The start G-code in the README now includes it; without it nothing changes except the side choice above.
+
 ## [3.9.22] - 2026-12-16
 
 ### Changed
