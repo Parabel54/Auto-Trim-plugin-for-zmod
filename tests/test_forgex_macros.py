@@ -400,5 +400,54 @@ class PurgePlanTests(unittest.TestCase):
         self.assertIn('not understood', out)
 
 
+class NozzleTests(unittest.TestCase):
+    """Each nozzle size keeps its own calibration and trims; purges scale with nozzle / 0.4."""
+
+    def auto_trim(self, variables, nozzle, material='PLA'):
+        state = state_for(variables=variables, overrides={'AUTO_TRIM': {'nozzle': nozzle}})
+        template, own = MACROS['AUTO_TRIM']
+        return template.render(dict(own, nozzle=nozzle, printer=state, params={'MATERIAL': material},
+                                    action_raise_error=lambda m: None))
+
+    def test_new_size_starts_from_04_and_learns_into_its_own_keys(self):
+        out = self.auto_trim({'trim_calibration': 0.05, 'trim_petg': 0.03}, 0.6, 'PETG')
+        self.assertIn('SET_GCODE_OFFSET Z=0.08', out)
+        self.assertIn('SAVE_VARIABLE VARIABLE=trim_calibration_n060 VALUE=0.05', out)
+        state = state_for(variables={'trim_calibration': 0.05, 'trim_calibration_n060': 0.05},
+                          overrides={'AUTO_TRIM': dict(nozzle=0.6, nozzle_key='_n060', material='pla', applied=0.05,
+                                                       first_run=False, learned=False)})
+        state['gcode_move'] = {'homing_origin': {'z': 0.03}, 'gcode_position': {'z': 0.2}}
+        out = render('_AUTO_TRIM_LEARN_NOW', state)
+        self.assertIn('SAVE_VARIABLE VARIABLE=trim_calibration_n060 VALUE=0.03', out)
+
+    def test_04_unchanged(self):
+        out = self.auto_trim({'trim_calibration': 0.05}, 0.4)
+        self.assertIn('SET_GCODE_OFFSET Z=0.05', out)
+        self.assertIn("nozzle_key VALUE='\"\"'", out)
+        self.assertNotIn('mm nozzle', out)
+
+    def test_prepare_takes_the_nozzle(self):
+        self.assertIn('VARIABLE=nozzle VALUE=0.6', prepare({'NOZZLE': '0.6'}))
+        self.assertIn('VARIABLE=nozzle VALUE=0.4', prepare())
+        with self.assertRaises(Raised):
+            prepare({'NOZZLE': '{nozzle_diameter[0]}'})
+
+    def test_purge_line_scales(self):
+        state = state_for(overrides={'AUTO_TRIM': {'nozzle': 0.6}})
+        template, own = MACROS['_AUTO_TRIM_PURGE']
+        out = template.render(dict(own, ok=True, sx=-15.0, sy=-60.0, ex=15.0, ey=-60.0, printer=state, params={},
+                                   action_raise_error=None))
+        self.assertIn('E45.0 ', out)
+        self.assertIn('G1 Z1.2 F600', out)
+
+    def test_status_and_set(self):
+        state = state_for(variables={'trim_calibration': 0.05, 'trim_calibration_n060': -0.02, 'trim_petg_n060': 0.04})
+        out = render('AUTO_TRIM_STATUS', state)
+        self.assertIn('0.6 mm nozzle: calibration=-0.02', out)
+        self.assertIn('PETG: 0.04 (learned)', out)
+        out = render('AUTO_TRIM_SET', state_for(), {'MATERIAL': 'PETG', 'TRIM': '0.03', 'NOZZLE': '0.8'})
+        self.assertIn('SAVE_VARIABLE VARIABLE=trim_petg_n080 VALUE=0.03', out)
+
+
 if __name__ == '__main__':
     unittest.main()

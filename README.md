@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5M and AD5M Pro printers running Forge-X.
 
-Forge-X edition, version 1.5.1 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch.
+Forge-X edition, version 1.6.0 (2026-12-18). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch.
 
 ## Contents
 
@@ -22,6 +22,7 @@ Forge-X edition, version 1.5.1 (2026-12-17). Release history: [CHANGELOG.md](CHA
    - [Where a correction goes](#where-a-correction-goes)
    - [Starting adjustments per filament](#starting-adjustments-per-filament)
    - [When the first layers count as done](#when-the-first-layers-count-as-done)
+   - [Nozzle sizes](#nozzle-sizes)
 7. [Bed mesh](#bed-mesh)
    - [KAMP](#kamp)
    - [SAVED](#saved)
@@ -122,14 +123,14 @@ Type `RESTART` in the console. Then type `AUTO_TRIM_STATUS`: you should see a li
 **Machine start G-code** (Printer settings > Machine G-code > Machine start G-code). Replace everything with:
 ```
 START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single] SKIP_LEVELING=1
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
 SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 ```
 
 | Line | What it does |
 |---|---|
 | `START_PRINT ... SKIP_LEVELING=1` | Forge-X's own start: homes the printer and heats the bed and nozzle. `SKIP_LEVELING=1` stops it meshing here, because Auto Trim meshes later, after the nozzle has been cleaned and cooled. Write `1`, not `True`: Forge-X reads it as a number |
-| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use. `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
+| `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use, and `NOZZLE` which nozzle size (see [Nozzle sizes](#nozzle-sizes)). `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
 With `SKIP_LEVELING=1` and no mesh loaded, Forge-X 1.4.2 prints a warning that no bed mesh is loaded. That is expected: Auto Trim makes the mesh a moment later.
@@ -274,6 +275,24 @@ How Auto Trim knows the first layers are done:
 - **With the Layer change G-code** (recommended): when layer 3 starts.
 - **Without it:** when the nozzle stays above Z 1.0 mm (about layer 5 at 0.2 mm layers) for two checks in a row, after it has been on the first layer, while printing. A short Z-hop or a pause does not count, but a long lift on the first layer can still end the first layers early. The console says when layer numbers are missing.
 - **Prints too short to get there:** learned at the end, by `AUTO_TRIM_LEARN`.
+
+### Nozzle sizes
+
+Each nozzle size keeps its own calibration, filament trims and learned drifts, so swapping between, say, a 0.4 and a 0.6 nozzle does not undo what was learned on the other one.
+
+**Which nozzle a print uses:** `NOZZLE={nozzle_diameter[0]}` on the `AUTO_TRIM_PREPARE` line ([Installation step 5](#5-set-up-orcaslicer)) passes the nozzle size of the OrcaSlicer printer profile the file was sliced with. Without it, Auto Trim uses `nozzle_diameter` from the printer config, which is 0.4 unless you changed it. The console shows the size at the start (`preparing (0.6 mm nozzle, ...)`).
+
+**A size used for the first time** starts from the 0.4 nozzle's values: its calibration and trims. As on the very first print, the babysteps of its first print go into that nozzle's calibration, whatever the filament. From then on it learns like the 0.4 nozzle: PLA changes its calibration, other filaments their own trim, and a filament it has not printed yet starts from the 0.4 nozzle's trim.
+```
+AUTO TRIM: PETG (0.6 mm nozzle) offset = calibration 0.05 (from the 0.4 nozzle) + trim 0.03 + drift 0.0 = 0.08
+AUTO TRIM: calibration (0.6 mm nozzle) 0.05 -> 0.03 (babysteps -0.02)
+```
+
+The difference between sizes is usually small: the load cell probes with the nozzle itself, so a nozzle that sits higher or lower is measured on every print. What a size changes is the first-layer squish it wants and how its tip triggers the probe, typically a few hundredths of a millimetre.
+
+**Purge amounts follow the nozzle:** the purge line (30 mm of filament from 0.8 mm high for a 0.4 nozzle) scale with the nozzle size divided by 0.4: a 0.6 nozzle purges 1.5 times as much, a 0.2 half as much. The purge line height is kept between 0.4 and 1.2 mm.
+
+`AUTO_TRIM_STATUS` lists the values of every nozzle size. `AUTO_TRIM_SET ... NOZZLE=0.6` sets them by hand. They are saved as `trim_calibration`, `trim_petg` and so on for the 0.4 nozzle, and with the size in hundredths of a millimetre added for others (`trim_calibration_n060`, `trim_petg_n060`).
 
 ## Bed mesh
 
@@ -495,6 +514,7 @@ Auto Trim stops the print before printing starts, so nothing is damaged, and the
 | `disable_priming` | The Forge-X priming line is still on | Run `SET_MOD PARAM=disable_priming VALUE=1` ([Installation step 3](#3-set-the-forge-x-settings)) |
 | `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
 | `MESH must be` or `CHECK must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
+| `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
 | `MESH=SAVED needs a saved bed mesh named` | There is no saved mesh with that name | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
 | `purge macro ... not found` or `wipe macro ... not found` | `PURGE_MACRO=` or `WIPE=` names a macro that does not exist | Check the name, or remove the option |
 | `a bed soak calibration is running` | A soak or mesh calibration is still measuring | Wait for it, or stop it with `AUTO_TRIM_SOAK_ABORT` |
@@ -559,9 +579,10 @@ Run these in the Fluidd or Mainsail console.
 
 | Command | What it does | Example |
 |---|---|---|
-| `AUTO_TRIM_STATUS` | Shows the version, your calibration, and the trim and learned drift of every filament | `AUTO_TRIM_STATUS` |
+| `AUTO_TRIM_STATUS` | Shows the version, and for each nozzle size the calibration, and the trim and learned drift of every filament | `AUTO_TRIM_STATUS` |
 | `AUTO_TRIM_SET CALIBRATION=<value>` | Sets your base offset by hand | `AUTO_TRIM_SET CALIBRATION=0.03` |
 | `AUTO_TRIM_SET MATERIAL=<type> TRIM=<value>` | Sets the adjustment of one filament by hand (not PLA: use `CALIBRATION=` for that) | `AUTO_TRIM_SET MATERIAL=PETG TRIM=0.03` |
+| `AUTO_TRIM_SET ... NOZZLE=<mm>` | The same, for another nozzle size (without `NOZZLE=`: the printer config's `nozzle_diameter`) | `AUTO_TRIM_SET CALIBRATION=0.02 NOZZLE=0.6` |
 | `AUTO_TRIM_SOAK_CALIBRATE BED=<C> [POINTS=5]` | Measures how long your bed takes to settle, from a cold bed | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
 | `AUTO_TRIM_SOAK_ABORT` | Stops a running soak or mesh calibration | `AUTO_TRIM_SOAK_ABORT` |
 | `AUTO_TRIM_MESH_CALIBRATE BED=<C> [EXTRUDER=220] [POINTS=5] [SAVE=1] [PROBE_COUNT=X,Y] [FORCE=1]` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED` and `AUTO` | `AUTO_TRIM_MESH_CALIBRATE BED=60` |
@@ -582,6 +603,7 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `SOAK=AUTO`, `SOAK=300`, `SOAK=OFF` | Bed heat soak: as long as the bed needs, a fixed time, or none |
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
+| `NOZZLE=<mm>` | The nozzle size of this print, for its own calibration and trims and the purge amounts. In OrcaSlicer: `{nozzle_diameter[0]}` (see [Nozzle sizes](#nozzle-sizes)) |
 | `FIRST_LAYER_MIN=x,y`, `FIRST_LAYER_MAX=x,y` | The box around the whole first layer (skirt, brim, supports, wipe tower), kept clear by the purge line. In OrcaSlicer: `{first_layer_print_min[0]},{first_layer_print_min[1]}` and `{first_layer_print_max[0]},{first_layer_print_max[1]}` |
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
@@ -589,7 +611,7 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 
 Example: soak as long as the bed needs, then use the saved mesh for large prints:
 ```
-AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
 ```
 
 ## Advanced settings
@@ -636,8 +658,8 @@ In `AUTO_TRIM_PREPARE`:
 | `purge_clearance` | 10 mm | Space kept clear around your parts. Covers skirts and brims up to that width when the start line does not pass the first-layer box |
 | `footprint_clearance` | 5 mm | Space kept clear around the first-layer box (skirt, brim, supports, wipe tower) from `FIRST_LAYER_MIN` / `FIRST_LAYER_MAX` |
 | `purge_length` | 30 mm | Length of the purge line |
-| `purge_amount` | 30 mm | Filament extruded for it |
-| `purge_height` | 0.8 mm | Nozzle height for it |
+| `purge_amount` | 30 mm | Filament extruded for it, for a 0.4 nozzle (scaled with the nozzle size) |
+| `purge_height` | 0.8 mm | Nozzle height for it, for a 0.4 nozzle (scaled with the nozzle size, kept 0.4 to 1.2 mm) |
 | `purge_flow` | 12 | Line speed in mm/s is this divided by 5 (about 6 mm3/s with the default line) |
 | `max_drift` | 0.3 mm | Bed check and saved mesh: the largest shift accepted |
 | `max_spread` | 0.4 mm | Bed check: stop if the checked spots disagree by more than this |
@@ -664,7 +686,7 @@ Auto Trim checks at the start of every print that the Forge-X commands it needs 
 2. Your calibration, trims and soak calibrations are kept: they live in `auto_trim_variables.cfg`. If you changed settings at the top of the old `auto_trim.cfg`, set them again in the new file.
 3. On Forge-X 1.4.2, set `bed_mesh_validation` to 0 ([Installation step 3](#3-set-the-forge-x-settings)).
 
-From 1.5.1, add `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` to the `AUTO_TRIM_PREPARE` line ([Installation step 5](#5-set-up-orcaslicer)) so the purge line keeps clear of skirts and brims; the rest of the start and end G-code is unchanged. Auto Trim for Forge-X 1.4.0 does not work on Forge-X 1.4.2: every print stops at the start with an unknown `_PRINT_STATUS` command. 1.5.0 fixes that.
+Compare your `AUTO_TRIM_PREPARE` line with [Installation step 5](#5-set-up-orcaslicer): 1.5.1 added `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` (the purge line keeps clear of skirts and brims) and 1.6.0 added `NOZZLE=` (see [Nozzle sizes](#nozzle-sizes)); the rest of the start and end G-code is unchanged. Auto Trim for Forge-X 1.4.0 does not work on Forge-X 1.4.2: every print stops at the start with an unknown `_PRINT_STATUS` command. 1.5.0 fixes that.
 
 ## Reporting problems
 

@@ -8,6 +8,14 @@ Auto Trim for Forge-X is a separate edition of Auto Trim for zMod, adapted to th
 
 The version is in the header of `auto_trim.cfg`, in the README, and shown by `AUTO_TRIM_STATUS` (as `forgex-` followed by the version).
 
+## 1.6.0 (2026-12-18)
+
+Same nozzle-size changes as Auto Trim for zMod 3.9.25.
+
+### Added
+- Each nozzle size keeps its own calibration, filament trims and learned drifts. `NOZZLE=` on `AUTO_TRIM_PREPARE` gives the size (OrcaSlicer: `NOZZLE={nozzle_diameter[0]}`); without it the printer config's `nozzle_diameter` is used. A size used for the first time starts from the 0.4 nozzle's values. The 0.4 nozzle keeps the existing names; other sizes are saved with `_n<size in hundredths>` added. `AUTO_TRIM_STATUS` lists every size, and `AUTO_TRIM_SET` takes `NOZZLE=`.
+- The purge line scales with the nozzle size divided by 0.4 (amount, and height kept 0.4 to 1.2 mm); unchanged for a 0.4 nozzle. A `PURGE_MACRO` also receives `NOZZLE=`.
+
 ## 1.5.1 (2026-12-17)
 
 Same purge line change as Auto Trim for zMod 3.9.23.
