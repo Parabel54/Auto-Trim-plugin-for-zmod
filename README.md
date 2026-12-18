@@ -32,6 +32,7 @@ Version 3.9.24 (2026-12-17). Release history: [CHANGELOG.md](CHANGELOG.md). Down
    - [Optional bed check](#optional-bed-check)
    - [Denser mesh](#denser-mesh)
    - [Dense base mesh](#dense-base-mesh)
+   - [Following the mesh more closely](#following-the-mesh-more-closely)
 8. [Probe speed](#probe-speed)
 9. [Bed heat soak](#bed-heat-soak)
    - [How SOAK=AUTO decides](#how-soakauto-decides)
@@ -419,7 +420,7 @@ probe_count: 7, 7
 
 More points take longer: 49 points take about twice as long as 25. KAMP uses the closer spacing too, so large parts get more points while small parts still need only a few.
 
-7 x 7 is the recommended maximum for every print on the AD5X. After probing, Klipper interpolates the mesh into a much finer one (`mesh_pps: 5, 5` turns 9 x 9 into 41 x 41 points), and that work has been seen to stop the printer with `MCU 'mcu' shutdown: Timer too close`. It happens again whenever a saved mesh is loaded (`MESH=SAVED`, or `MESH=AUTO` choosing it), and the pause after the mesh (`settle_ms`) does not prevent it, because the work happens inside the mesh command. A smaller `move_check_distance` adds to the load, so keep the stock value. If you want 9 x 9 anyway, reduce the interpolation:
+7 x 7 is the recommended maximum for every print on the AD5X. After probing, Klipper interpolates the mesh into a much finer one (`mesh_pps: 5, 5` turns 9 x 9 into 41 x 41 points), and that work has been seen to stop the printer with `MCU 'mcu' shutdown: Timer too close`. It happens again whenever a saved mesh is loaded (`MESH=SAVED`, or `MESH=AUTO` choosing it), and the pause after the mesh (`settle_ms`) does not prevent it, because the work happens inside the mesh command. A smaller `move_check_distance` adds to the load: with a mesh this dense, keep the stock value (see [Following the mesh more closely](#following-the-mesh-more-closely)). If you want 9 x 9 anyway, reduce the interpolation:
 ```
 [bed_mesh]
 probe_count: 9, 9
@@ -441,6 +442,36 @@ With `MESH=SHAPE`, the final mesh then uses the dense mesh's grid over the print
 AUTO TRIM SHAPE MESH: probed 48 points; final mesh 19x19 on the saved mesh 'auto' grid (its hills and valleys), aligned by the probes (shift +0.015 mm, local differences 0.004 mm, largest 0.009 mm)
 ```
 `MESH=SAVED` and `MESH=AUTO` can load the dense mesh as well (its interpolation is saved with it).
+
+### Following the mesh more closely
+
+Klipper's mesh compensation is already at full strength on zMod: fading is off (`fade_end` is not set), so every layer follows the mesh, not only the first ones. There is no setting that makes it correct more than the bed measured, and that would only trade one error for the opposite one. What can be changed is how closely the nozzle tracks the mesh between and along moves, and how detailed the mesh is.
+
+**Detail of the mesh.** Compensation can only follow what was measured. A denser mesh ([Denser mesh](#denser-mesh)) or a dense saved mesh used by `MESH=SHAPE` ([Dense base mesh](#dense-base-mesh)) gives it more to follow. This usually matters most.
+
+**Corrections along each move.** Klipper does not change Z continuously along a move: it checks the mesh every `move_check_distance` mm and splits the move when the height has changed by `split_delta_z` mm or more. zMod's AD5X and AD5M configuration raises `move_check_distance` from Klipper's default of 5 mm to 8 mm, so a long first-layer line can cut across a dip or a rise. Lowering it to Klipper's default of 5 mm, and `split_delta_z` to 0.01 mm, makes the nozzle follow the mesh more closely along each line.
+
+**Curvier interpolation.** Between probe points Klipper interpolates the mesh with bicubic curves. `bicubic_tension` (0.2 by default) sets how sharply the curves bend between points: higher values follow the measured points' changes more closely, and can overshoot a little, mostly at the edges of the mesh. 0.3 to 0.4 is a reasonable range to try.
+
+Add them to the `[bed_mesh]` section of `user.cfg` (add the section if it is not there), then `RESTART`:
+```
+[bed_mesh]
+move_check_distance: 5
+split_delta_z: 0.01
+bicubic_tension: 0.3
+```
+
+| Setting | zMod (AD5X, AD5M) | Klipper's limits | What it does |
+|---|---|---|---|
+| `move_check_distance` | 8 mm | 3 mm or more | How often along a move the mesh height is checked. Smaller follows the mesh more closely |
+| `split_delta_z` | 0.025 mm (Klipper's default) | 0.01 mm or more | The height change that splits a move. Smaller splits more often |
+| `bicubic_tension` | 0.2 | 0 to 2 | How sharply the interpolated mesh bends between points |
+
+Things to know:
+- **More work for the printer.** Smaller `move_check_distance` and `split_delta_z` mean more, shorter moves on the first layers. On the AD5X a heavy mesh load has stopped the printer with `MCU 'mcu' shutdown: Timer too close` (see [Denser mesh](#denser-mesh)). Go to 5 mm first, and only lower it further with a mesh of 7 x 7 or fewer probe points and a few clean prints behind you.
+- **`bicubic_tension` only applies where Klipper interpolates.** It needs `algorithm: bicubic` (zMod's default) and `mesh_pps` above 0. A dense saved mesh with interpolation off (41 x 41, `MESH_PPS=0`) is used as measured, so the tension does not change it.
+- **Saved meshes keep their own tension.** It is stored with each profile, so a saved mesh (`MESH=SAVED`, `MESH=AUTO`) uses the tension it was saved with until you save it again with `AUTO_TRIM_MESH_CALIBRATE`. KAMP and `MESH=SHAPE` meshes use the current setting.
+- **Check the first layer afterwards.** These change how the nozzle follows the bed, not the offset. If the first layer looks different, babystep; Auto Trim learns the correction as usual.
 
 ## Probe speed
 
