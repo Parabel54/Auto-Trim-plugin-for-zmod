@@ -417,7 +417,7 @@ bicubic_tension: 0.3
 | `bicubic_tension` | 0.2 | 0 to 2 | How sharply the interpolated mesh bends between points |
 
 Things to know:
-- **Check that Klipper accepted them.** After the `RESTART`, look at the console: if Flashforge's Klipper does not know an option, it stops with an error naming it (for example `Option 'split_delta_z' in section 'bed_mesh' is not valid`). Remove that line and `RESTART` again.
+- **Check that Klipper accepted them.** After the `RESTART`, look at the console: if Flashforge's Klipper does not know an option, it stops with an error naming it (for example `Option 'split_delta_z' is not valid in section 'bed_mesh'`). Remove that line and `RESTART` again.
 - **More work for the printer.** Smaller `move_check_distance` and `split_delta_z` mean more, shorter moves on the first layers. A printer that is short of time for them stops with `MCU 'mcu' shutdown: Timer too close`. Go to 5 mm first, and only lower it further after a few clean prints.
 - **`bicubic_tension` only applies where Klipper interpolates.** It needs `algorithm: bicubic` (Forge-X's default) and `mesh_pps` above 0 (Forge-X uses 3). A saved mesh with interpolation off is used as measured.
 - **Saved meshes keep their own tension.** It is stored with each profile, so a saved mesh (`MESH=SAVED`, `MESH=AUTO`) uses the tension it was saved with until you save it again with `AUTO_TRIM_MESH_CALIBRATE`. KAMP meshes use the current setting.
