@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.25 (2026-12-18). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
+Version 3.9.26 (2026-12-21). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). For printers running Forge-X, see [Forge-X edition](#forge-x-edition).
 
 ## Contents
 
@@ -938,7 +938,7 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history; each release's notes come from here |
-| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, and nozzle sizes. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, and the fixes from the 3.9.25 audit. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
 | `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
 | `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |

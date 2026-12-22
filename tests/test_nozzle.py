@@ -48,7 +48,8 @@ class OffsetTests(unittest.TestCase):
         out = auto_trim({'trim_calibration': 0.05, 'trim_petg': 0.03}, nozzle=0.6, material='PETG')
         self.assertEqual(offset(out), 0.08)
         self.assertIn('from the 0.4 nozzle', out)
-        self.assertIn('SAVE_VARIABLE VARIABLE=trim_calibration_n060 VALUE=0.05', out)
+        # 3.9.26: nothing saved before learning, so an interrupted first print stays a first print
+        self.assertNotIn('SAVE_VARIABLE', out)
         self.assertIn('VARIABLE=first_run VALUE=True', out)
         self.assertIn('PETG (0.6 mm nozzle) offset', out)
 
@@ -58,8 +59,8 @@ class OffsetTests(unittest.TestCase):
         self.assertEqual(offset(auto_trim(v, nozzle=0.4, material='PETG')), 0.08)
 
     def test_odd_sizes_get_their_own_key(self):
-        self.assertIn('trim_calibration_n025', auto_trim({'trim_calibration': 0.0}, nozzle=0.25))
-        self.assertIn('trim_calibration_n080', auto_trim({'trim_calibration': 0.0}, nozzle=0.8))
+        self.assertIn('VALUE=\'"_n025"\'', auto_trim({'trim_calibration': 0.0}, nozzle=0.25))
+        self.assertIn('VALUE=\'"_n080"\'', auto_trim({'trim_calibration': 0.0}, nozzle=0.8))
 
 
 class LearnTests(unittest.TestCase):
