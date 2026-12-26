@@ -88,7 +88,7 @@ Example: a PLA first layer looks slightly high, and you lower the nozzle by 0.02
 
 Not for zMod or Kiln OS: use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) or the [Kiln OS edition](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) instead.
 
-**Status:** beta. It is checked by tests that render every macro with Klipper's template engine against the Forge-X 1.4.2 and 1.4.1 commands, and that play whole prints through the learning (see [Repository files](#repository-files)). The 1.4 edition it builds on was used on an AD5M with Forge-X 1.4.2 beta; there is no report from a printer yet for 1.5.0 or newer. Watch the console on your first few prints, and please report how it went (see [Reporting problems](#reporting-problems)).
+**Status:** beta, and already in use on printers running Forge-X. Every version is also checked by tests that render every macro with Klipper's template engine against the Forge-X 1.4.2 and 1.4.1 commands, and that play whole prints through the learning (see [Repository files](#repository-files)). The newest changes, the fixes in 1.6.1 and the saved mesh by name in 1.7.0, are from 2026-12-25 and have only been through those tests so far. Watch the console on your first few prints, and please report anything unexpected (see [Reporting problems](#reporting-problems)).
 
 ## Installation
 
