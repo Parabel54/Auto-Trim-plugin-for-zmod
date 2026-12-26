@@ -1010,7 +1010,7 @@ Printers running [Forge-X](https://github.com/DrA1ex/ff5m) (AD5M and AD5M Pro) u
 
 ## Kiln OS edition
 
-AD5X printers running [Kiln OS](https://github.com/djvalic/kiln-os) use their own edition, a Kiln OS plugin kept on the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch of this repository. Kiln OS's own print start already cleans the nozzle, soaks the bed, makes the mesh and draws the prime line, so that edition leaves those to Kiln and adds what Kiln does not have: a calibration and trims for each filament and nozzle size, learned from your babysteps. It installs from git or from the zip of a `kiln-v...` release; its README on that branch has the steps. Do not use this zMod edition on Kiln OS.
+AD5X printers running [Kiln OS](https://github.com/kilnos-labs/kiln-os) use their own edition, a Kiln OS plugin kept on the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch of this repository. Kiln OS's own print start already cleans the nozzle, soaks the bed, makes the mesh and draws the prime line, so that edition leaves those to Kiln and adds what Kiln does not have: a calibration and trims for each filament and nozzle size, learned from your babysteps. It installs from git or from the zip of a `kiln-v...` release; its README on that branch has the steps. Do not use this zMod edition on Kiln OS.
 
 ## Deep Calibration
 
