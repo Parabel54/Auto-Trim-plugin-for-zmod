@@ -3,16 +3,25 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [3.9.26] - 2026-12-21
+## [3.9.26] - 2026-12-25
 
-Fixes from an outside audit of 3.9.25. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes.
+A saved mesh can be chosen by name in the start G-code, and fixes from an outside audit of 3.9.25. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is.
+
+### Added
+- `SAVED_MESH=<name>` on `AUTO_TRIM_PREPARE` picks the saved mesh for that print, for `MESH=AUTO`, `SAVED` and `SHAPE`. With one mesh per bed temperature, as zMod users name them: `MESH=AUTO SAVED_MESH=[bed_temperature_initial_layer_single]` in OrcaSlicer. Before, the saved mesh was always the one set with `AUTO_TRIM_SAVED_MESH` (`auto` by default), whatever the bed temperature.
+- `MESH=<name of a saved mesh>` on `AUTO_TRIM_PREPARE`, short for `MESH=SAVED SAVED_MESH=<name>`. Before, a mesh name there stopped the print.
+- When `printer.cfg` has no mesh with that name, the print uses a KAMP mesh and the console shows the command that saves one. `MESH=SAVED` without a name still stops when there is no saved mesh.
+- `AUTO_TRIM_MESH_CALIBRATE NAME=<name>` saves its mesh under that name instead of the saved mesh in use, for example `BED=80 NAME=80`.
 
 ### Fixed
 - A first print with a new nozzle size (or on a fresh install) that was cancelled or interrupted before its first layers were learned lost its "first print" status: the borrowed calibration was saved when the print started, so on the retry the babysteps went to the filament's trim instead of the calibration. For example, a PETG first print on a new 0.6 nozzle with a -0.02 correction then left PLA on that nozzle 0.02 mm too high. The calibration is now saved only when the first layers are learned (also when they needed no correction).
 - Material names that would write Auto Trim's own values are refused with a clear message: `CALIBRATION`, `SAVED_MESH`, names ending in a nozzle-size suffix (`PLA_N060`), and names with characters other than letters, digits, `-`, `_`, `+` and spaces. Before, a filament type of `CALIBRATION` would have been learned into the calibration.
 - `AUTO_TRIM_SET` refuses values that are not numbers (they were saved as 0) or are outside the safety range, and `NOZZLE=nan` no longer passes the nozzle size check on `AUTO_TRIM_PREPARE` and `AUTO_TRIM_SET`.
 - An `AUTO_TRIM_MESH_CALIBRATE` that stopped with an error before its soak calibration left itself marked as running: it then refused to start again until Klipper restarted, and a later `AUTO_TRIM_SOAK_CALIBRATE` on its own went on to probe a full mesh and `SAVE_CONFIG` after the soak. A soak calibration run on its own now never continues into a mesh calibration.
-- The 5-point check of the saved mesh (`MESH=SAVED`, `AUTO`, and `CHECK=PRINT`) picked the nearest mesh point to each print corner and the centre, so a small print on a coarse saved mesh could be checked at a single point, where the spread is always 0. It now checks 5 different mesh points, the nearest ones not already picked.
+- The 5-point check of the saved mesh (`MESH=SAVED`, and `MESH=AUTO` when it uses the saved mesh) picked the nearest mesh point to each print corner and the centre, so a small print on a coarse saved mesh could be checked at a single point, where the spread is always 0. It now checks 5 different mesh points, the nearest ones not already picked.
+
+### Documentation
+- README: how long each part of the print start takes and what shortens it, one mesh per bed temperature, the Kiln OS edition, and every message a stop can show. Corrected: Auto Trim's checks run after `START_PRINT` has heated the printer, not before, and `CHECK=AREA` takes longer than the 35 to 40 seconds given before, which were measured at the stock probe speed.
 
 ## [3.9.25] - 2026-12-18
 
