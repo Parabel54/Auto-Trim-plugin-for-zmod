@@ -1,6 +1,6 @@
-"""The README against auto_trim.cfg: every setting, default, start option and command it lists is really in the
-file, under the macro it names, and nothing a user can set is missing from it. Also its contents links, and the
-table of the version that added each setting.
+"""The README against auto_trim.cfg: every setting, default, start option, command and stop message it lists is
+really in the file, under the macro it names, and no setting or stop is missing from it. Also its contents links,
+and the table of the version that added each setting.
 
 Run: python3 -m pytest tests     (needs jinja2, pytest)
 """
@@ -190,6 +190,40 @@ class Commands(unittest.TestCase):
                 with self.subTest(command=name):
                     # AUTO_TRIM itself runs inside AUTO_TRIM_PREPARE
                     self.assertIn('`' + name, README if name == 'AUTO_TRIM' else text)
+
+
+class Stops(unittest.TestCase):
+    """The tables of messages that stop a print or a command."""
+
+    @staticmethod
+    def quoted():
+        tables = rows(part('Stops before the print', 3)) + rows(part('Stops of a command', 3))
+        # (with `CHECK=AREA`) says when a message can come, it is not part of it
+        return [q for row in tables if row[0] != 'Message contains'
+                for q in re.findall(r'`([^`]+)`', re.sub(r'\(with `[^`]*`\)', '', row[0]))]
+
+    @staticmethod
+    def stops():
+        """The fixed texts of every action_raise_error."""
+        calls = re.findall(r'action_raise_error\((.*)\) \}', CFG)
+        assert len(calls) == CFG.count('action_raise_error(')
+        return [[a or b for a, b in re.findall(r'"([^"]*)"|\'([^\']*)\'', c)] for c in calls]
+
+    @staticmethod
+    def fits(quote, texts):
+        """Every piece of a quote (... stands for what changes) is in the message."""
+        return all(any(piece in t for t in texts) for piece in quote.split(' ... '))
+
+    def test_every_listed_stop_exists(self):
+        for quote in self.quoted():
+            with self.subTest(message=quote):
+                self.assertTrue([t for t in self.stops() if self.fits(quote, t)])
+
+    def test_every_stop_is_listed(self):
+        quoted = [q for q in self.quoted() if len(q) > 8]       # not BED= and the like
+        for texts in self.stops():
+            with self.subTest(stop=texts[0]):
+                self.assertTrue([q for q in quoted if self.fits(q, texts)])
 
 
 class Versions(unittest.TestCase):

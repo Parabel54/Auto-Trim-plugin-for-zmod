@@ -678,7 +678,7 @@ Auto Trim stops the print before anything is printed, and the console says why. 
 |---|---|---|
 | `MESH_TEST must be 0`, `PRINT_LEVELING must be 0` or `priming must be off` | A zMod setting is wrong | Run the command from [Installation step 3](#3-set-three-zmod-settings), then `RESTART` |
 | `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
-| `is not a filament type Auto Trim can use` | The filament type has other characters than letters, digits, `-`, `_`, `+` and spaces, or is one of Auto Trim's own names (`CALIBRATION`, `SAVED_MESH`, or a name ending like `_N060`) | Give the filament profile a normal type in OrcaSlicer (PLA, PETG, TPU...) |
+| `is not a filament type Auto Trim can use` | The filament type has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names (`CALIBRATION`, `SAVED_MESH`, or a name ending like `_N060`) | Give the filament profile a normal type in OrcaSlicer (PLA, PETG, TPU...) |
 | `CHECK must be`, `CLEAN must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
 | `COOL_WIPE_STEP must be` or `wipe_count must be 1 to 10` | A wipe setting is out of range | Use 0 to 200 C, and 1 to 10 wipes |
 | `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
@@ -697,6 +697,8 @@ Auto Trim stops the print before anything is printed, and the console says why. 
 | `not found. Is this zMod?` | A zMod command is missing | Update zMod, or check you are not on Forge-X |
 | `this printer has no [save_variables]` | Auto Trim for zMod is installed on Forge-X | Install the [Forge-X edition](#forge-x-edition) instead |
 
+Klipper's own message `Malformed command 'AUTO_TRIM_PREPARE MATERIAL=...'` means that the filament type has a space in it. Take the space out in the OrcaSlicer filament profile and slice again.
+
 ### Stops of a command
 
 | Message contains | What to do |
@@ -711,6 +713,8 @@ Auto Trim stops the print before anything is printed, and the console says why. 
 | `AUTO_TRIM_SET: ... is the baseline filament` | Use `AUTO_TRIM_SET CALIBRATION=<mm>` for PLA |
 | `AUTO_TRIM_SET: ... is not an offset in mm`, `is not a trim in mm` | Give a number in millimetres, for example `0.02`. A calibration has to be inside the safety limits (-0.8 to 0.8) |
 | `AUTO_TRIM_SET: ... is not a filament`, `is not a filament type` | Use the filament type from OrcaSlicer, for example `MATERIAL=PETG` |
+| `NOZZLE is the nozzle diameter in mm` | `NOZZLE=` is a size between 0.1 and 1.5 mm, for example `NOZZLE=0.6` |
+| `Use AUTO_TRIM_SET CALIBRATION=` | Give `CALIBRATION=`, or `MATERIAL=` together with `TRIM=` (see [Commands](#commands)) |
 | `NAME is a bed mesh profile name` | Use letters, digits, `_`, `-` and `.` only |
 
 ### Notices
@@ -867,7 +871,7 @@ Notes:
 - Values are stored in zMod's existing `[save_variables]` section. Do not add a second one.
 - `LOAD_ZOFFSET` in zMod can be on or off. Auto Trim sets the offset itself on every print, and never uses zMod's saved offset.
 - On multi-colour AD5X prints, the adjustment follows the filament in the first slot used, since that one prints the first layer.
-- Filament names come from the OrcaSlicer filament type, lowercased, with `-` and spaces turned into `_` (`PLA-CF` is stored as `pla_cf`). Letters, digits, `-`, `_`, `+` and spaces are allowed.
+- Filament names come from the OrcaSlicer filament type, lowercased, with `-` turned into `_` (`PLA-CF` is stored as `pla_cf`). Use letters, digits, `-`, `_` and `+` only: with a space in the type, Klipper cannot read the start line and stops with `Malformed command`.
 
 ## zMod versions
 

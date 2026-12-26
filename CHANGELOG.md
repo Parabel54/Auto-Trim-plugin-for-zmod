@@ -8,9 +8,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 Nothing in the macros has changed since 3.9.26.
 
 ### Documentation
-- README: how each setting is written in `auto_trim.cfg` (`wipe_count` is the line `variable_wipe_count: 1` under `[gcode_macro AUTO_TRIM_PREPARE]`), which version added the newer settings and options, and that an older file has to be updated to get them. `RESTORE_TIP=` was missing from the start options.
+- README: how each setting is written in `auto_trim.cfg` (`wipe_count` is the line `variable_wipe_count: 1` under `[gcode_macro AUTO_TRIM_PREPARE]`), which version added the newer settings and options, and that an older file has to be updated to get them. `RESTORE_TIP=` was missing from the start options, and two `AUTO_TRIM_SET` messages from the message tables. Corrected: a filament type cannot have a space in it (Klipper stops with `Malformed command`).
 - The notes at the top of `auto_trim.cfg` list every option of the `AUTO_TRIM_PREPARE` line. `WIPE_COUNT=`, `COOL_WIPE_STEP=`, `CLEAN=`, `WIPE=`, `RESTORE_TIP=`, `PURGE=` and `PURGE_MACRO=` were not in that list.
-- Tests: `tests/test_readme.py` checks every setting, default, option and command in the README against `auto_trim.cfg`, both ways.
+- Tests: `tests/test_readme.py` checks every setting, default, option, command and stop message in the README against `auto_trim.cfg`, both ways.
 
 ## [3.9.26] - 2026-12-25
 
