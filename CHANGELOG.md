@@ -8,6 +8,20 @@ Auto Trim for Forge-X is a separate edition of Auto Trim for zMod, adapted to th
 
 The version is in the header of `auto_trim.cfg`, in the README, and shown by `AUTO_TRIM_STATUS` (as `forgex-` followed by the version).
 
+## 1.7.0 (2026-12-25)
+
+A saved mesh can be chosen by name in the start G-code, as in Auto Trim for zMod 3.9.26. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is.
+
+### Added
+- `SAVED_MESH=<name>` on `AUTO_TRIM_PREPARE` picks the saved mesh for that print, for `MESH=AUTO` and `SAVED`. With one mesh per bed temperature: `MESH=AUTO SAVED_MESH=[bed_temperature_initial_layer_single]` in OrcaSlicer. Meshes saved per filament for Forge-X's own `MESH=PLA_profile` work too. Before, the saved mesh was always the one set with `AUTO_TRIM_SAVED_MESH` (`auto` by default).
+- `MESH=<name of a saved mesh>` on `AUTO_TRIM_PREPARE`, short for `MESH=SAVED SAVED_MESH=<name>`. Before, a mesh name there stopped the print.
+- When `printer.cfg` has no mesh with that name, the print uses a KAMP mesh and the console shows the command that saves one. `MESH=SAVED` without a name still stops when there is no saved mesh.
+- `AUTO_TRIM_MESH_CALIBRATE NAME=<name>` saves its mesh under that name instead of the saved mesh in use, for example `BED=80 NAME=80`.
+
+### Changed
+- Upper and lower case in the name of a saved mesh do not matter: `pla_profile` finds `PLA_profile`, and saving under `pla_profile` replaces it instead of adding a second one. Before, `MESH=SAVED` stopped the print when the name set with `AUTO_TRIM_SAVED_MESH` differed only in case.
+- `MESH=SHAPE`, which only the zMod edition has, says so when it stops the print. An empty `MESH=` counts as not given.
+
 ## 1.6.1 (2026-12-25)
 
 The fixes of Auto Trim for zMod 3.9.26 that apply here. To update: replace `auto_trim.cfg` and `RESTART`. The G-code in the slicer and everything learned stay as they are.

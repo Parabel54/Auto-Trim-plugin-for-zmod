@@ -246,12 +246,11 @@ class Versions(unittest.TestCase):
         table = rows(part('What is different from the zMod edition'))
         names = {n for row in table for n in re.findall(r'`(\w+)`', row[0])}
         opts = {n for row in table for n in re.findall(r'`([A-Z_]+)=', row[0])}
-        self.assertTrue({'wipe_count', 'keep_saved_mesh'} <= names and {'WIPE_COUNT', 'SAVED_MESH'} <= opts)
-        for name in (names | opts) - {'AUTO_TRIM_MESH_CALIBRATE', 'MESH', 'NAME'}:
+        self.assertTrue({'wipe_count', 'keep_saved_mesh'} <= names and {'WIPE_COUNT', 'CLEAN'} <= opts)
+        for name in (names | opts) - {'MESH'}:      # MESH=SHAPE: the mode is missing, not the option
             with self.subTest(name=name):
                 self.assertNotRegex(CFG, r'(?i)\b(variable_|params\.)%s\b' % name)
-        self.assertNotIn('NAME', options('AUTO_TRIM_MESH_CALIBRATE'))
-        self.assertNotIn('SHAPE', CFG)
+        self.assertIn('MESH=SHAPE is only in the zMod edition', CFG)
 
 
 class Contents(unittest.TestCase):
