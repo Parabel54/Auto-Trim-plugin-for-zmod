@@ -2,7 +2,9 @@
 
 Automatic first-layer Z offset management for Flashforge AD5M and AD5M Pro printers running Forge-X.
 
-Forge-X edition, version 1.6.0 (2026-12-18). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch.
+Forge-X edition, version 1.6.1 (2026-12-25). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch, and for an AD5X running Kiln OS the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch.
+
+This page describes the newest version of this edition. If a setting in it is not in your `auto_trim.cfg`, your file is older: type `AUTO_TRIM_STATUS` in the console to see its version, and see [What an older version is missing](#what-an-older-version-is-missing). Settings that only the zMod edition has are listed in [What is different from the zMod edition](#what-is-different-from-the-zmod-edition).
 
 ## Contents
 
@@ -47,11 +49,14 @@ Forge-X edition, version 1.6.0 (2026-12-18). Release history: [CHANGELOG.md](CHA
 13. [Commands](#commands)
 14. [Start options](#start-options)
 15. [Advanced settings](#advanced-settings)
-16. [Forge-X versions](#forge-x-versions)
-17. [Updating from 1.4.0](#updating-from-140)
-18. [Reporting problems](#reporting-problems)
-19. [Repository files](#repository-files)
-20. [Credits](#credits)
+16. [What is different from the zMod edition](#what-is-different-from-the-zmod-edition)
+17. [Forge-X versions](#forge-x-versions)
+18. [Updating Auto Trim](#updating-auto-trim)
+    - [What an older version is missing](#what-an-older-version-is-missing)
+    - [From 1.4.0](#from-140)
+19. [Reporting problems](#reporting-problems)
+20. [Repository files](#repository-files)
+21. [Credits](#credits)
 
 ## What Auto Trim does
 
@@ -80,15 +85,15 @@ Example: a PLA first layer looks slightly high, and you lower the nozzle by 0.02
 | Slicer | OrcaSlicer (any slicer works if it can fill in the same values; the G-code below uses OrcaSlicer placeholders) |
 | Slicer setting | Label objects (exclude objects) turned on, so the mesh and the purge line can be placed around the parts |
 
-Not for zMod: use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) instead.
+Not for zMod or Kiln OS: use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) or the [Kiln OS edition](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) instead.
 
-**Status:** beta. 1.5.0 is checked by tests that render every macro with Klipper's template engine against the Forge-X 1.4.2 and 1.4.1 commands (see [Repository files](#repository-files)), and the 1.4 edition it builds on was used on an AD5M with Forge-X 1.4.2 beta. 1.5.0 itself has not yet run on a printer. Watch the console on your first few prints, and please report anything unexpected (see [Reporting problems](#reporting-problems)).
+**Status:** beta. It is checked by tests that render every macro with Klipper's template engine against the Forge-X 1.4.2 and 1.4.1 commands, and that play whole prints through the learning (see [Repository files](#repository-files)). The 1.4 edition it builds on was used on an AD5M with Forge-X 1.4.2 beta; there is no report from a printer yet for 1.5.0 or newer. Watch the console on your first few prints, and please report how it went (see [Reporting problems](#reporting-problems)).
 
 ## Installation
 
 ### 1. Upload the file
 
-Download `auto_trim.cfg` from this branch. In Fluidd or Mainsail, open Configuration > `mod_data` and upload it.
+Download [`auto_trim.cfg`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/blob/forge-x-auto-trim/auto_trim.cfg) from this branch. Not the file from the `main` branch or a zip from Releases: those are the zMod and Kiln OS editions, and the zMod one stops with a message on Forge-X. In Fluidd or Mainsail, open Configuration > `mod_data` and upload it.
 
 ### 2. Include it
 
@@ -133,6 +138,10 @@ SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 | `AUTO_TRIM_PREPARE MATERIAL=...` | Auto Trim's preparation: nozzle clean, optional bed soak, mesh, checks, offset and purge line. `MATERIAL` tells it which filament adjustment to use, and `NOZZLE` which nozzle size (see [Nozzle sizes](#nozzle-sizes)). `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` tell it where the whole first layer is, skirt and brim included, so the purge line stays clear of them (see [Purge line](#purge-line)). Other options go at the end of this line (see [Start options](#start-options)) |
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | Tells the printer how many layers the print has |
 
+Options such as `SOAK=` and `MESH=` always go at the end of the `AUTO_TRIM_PREPARE` line, never on `START_PRINT`.
+
+**Keep each command on one line,** with all its options. The box in OrcaSlicer wraps long lines on the screen, which is fine, but a line break inside the `START_PRINT` or `AUTO_TRIM_PREPARE` line cuts off every option after it.
+
 With `SKIP_LEVELING=1` and no mesh loaded, Forge-X 1.4.2 prints a warning that no bed mesh is loaded. That is expected: Auto Trim makes the mesh a moment later.
 
 **Layer change G-code** (same page). Add:
@@ -152,7 +161,7 @@ Keep the `START_PRINT` and `END_PRINT` lines exactly as they are: Forge-X relies
 
 **Other OrcaSlicer settings:**
 - **Label objects:** turn it on (Process > Others > Label objects). Without it the printer cannot tell where your model is, so it cannot map just that area or place the purge line.
-- **Filament type:** check that every filament profile has the right type (PLA, PETG, TPU...). That is how Auto Trim picks the adjustment.
+- **Filament type:** check that every filament profile has the right type (PLA, PETG, TPU...). That is how Auto Trim picks the adjustment. Use letters, digits, `-`, `_` and `+` only, and no spaces.
 - **Old offset lines:** if the Filament start G-code of any filament profile contains `SET_GCODE_OFFSET`, delete those lines. They would override Auto Trim.
 
 ### 6. Re-slice
@@ -189,7 +198,7 @@ If you already know the right offset, set it before the first print:
 AUTO_TRIM_SET CALIBRATION=0.03
 ```
 
-**Cancelled prints:** a print cancelled during the first two layers teaches nothing, so a failed first layer cannot store a bad value. A print cancelled later keeps its first-layer correction, because it was already saved. If you found the right height on the first layer and then cancelled, read the current offset in Fluidd and save it with `AUTO_TRIM_SET CALIBRATION=<value>`.
+**Cancelled prints:** a print cancelled during the first two layers teaches nothing, so a failed first layer cannot store a bad value. If it was the very first print, the next one is the first print again: its corrections still go to the calibration. A print cancelled later keeps its first-layer correction, because it was already saved. If you found the right height on the first layer and then cancelled, read the current offset in Fluidd and save it with `AUTO_TRIM_SET CALIBRATION=<value>`.
 
 ## What happens when a print starts
 
@@ -236,7 +245,7 @@ On Forge-X the nozzle zero position is already close to first-layer height, so o
 |---|---|---|
 | PLA | the calibration | Every filament moves with it |
 | Any other filament | only the trim of that filament | Only that filament changes |
-| The first print after installation (any filament) | the calibration | The starting value was only an estimate |
+| The first print after installation, or with a new nozzle size (any filament), until its first layers have been learned | the calibration | The starting value was only an estimate |
 
 Example:
 - Your calibration is `0.03` and PETG starts at its default trim of `+0.025`, so PETG prints at `0.055`.
@@ -290,7 +299,7 @@ AUTO TRIM: calibration (0.6 mm nozzle) 0.05 -> 0.03 (babysteps -0.02)
 
 The difference between sizes is usually small: the load cell probes with the nozzle itself, so a nozzle that sits higher or lower is measured on every print. What a size changes is the first-layer squish it wants and how its tip triggers the probe, typically a few hundredths of a millimetre.
 
-**Purge amounts follow the nozzle:** the purge line (30 mm of filament from 0.8 mm high for a 0.4 nozzle) scale with the nozzle size divided by 0.4: a 0.6 nozzle purges 1.5 times as much, a 0.2 half as much. The purge line height is kept between 0.4 and 1.2 mm.
+**Purge amounts follow the nozzle:** the purge line (30 mm of filament from 0.8 mm high for a 0.4 nozzle) scales with the nozzle size divided by 0.4: a 0.6 nozzle purges 1.5 times as much, a 0.2 half as much. The purge line height is kept between 0.4 and 1.2 mm.
 
 `AUTO_TRIM_STATUS` lists the values of every nozzle size. `AUTO_TRIM_SET ... NOZZLE=0.6` sets them by hand. They are saved as `trim_calibration`, `trim_petg` and so on for the 0.4 nozzle, and with the size in hundredths of a millimetre added for others (`trim_calibration_n060`, `trim_petg_n060`).
 
@@ -499,7 +508,7 @@ The nozzle is reheated while hovering above the start of the line, so any ooze l
 AUTO TRIM: purge line planned on the front side, outside the print area (parts X-30 to 30 Y-20 to 20 plus 10.0 mm, first layer with skirt and brim X-37.0 to 37.0 Y-27.0 to 27.0 plus 5.0 mm), from X-15.0 Y-68.5 to X15.0 Y-68.5
 ```
 
-**Your own purge macro:** `PURGE_MACRO=<macro>` on the `AUTO_TRIM_PREPARE` line runs your macro instead of the built-in line. It runs at the same point (after the reheat, at print temperature, with the offset set) and receives the planned position outside the print area as `X0`, `Y0`, `X1` and `Y1`, which it can use or ignore. If the macro does not exist, the print stops before heating.
+**Your own purge macro:** `PURGE_MACRO=<macro>` on the `AUTO_TRIM_PREPARE` line runs your macro instead of the built-in line. It runs at the same point (after the reheat, at print temperature, with the offset set) and receives the planned position outside the print area as `X0`, `Y0`, `X1` and `Y1`, which it can use or ignore. If the macro does not exist, the print stops before the nozzle clean.
 
 **No purge:** `PURGE=0` skips the purge line.
 
@@ -507,12 +516,13 @@ AUTO TRIM: purge line planned on the front side, outside the print area (parts X
 
 ### Stops before the print
 
-Auto Trim stops the print before printing starts, so nothing is damaged, and the console says why.
+Auto Trim stops the print before anything is printed, and the console says why. Most of these are checked at the start of `AUTO_TRIM_PREPARE`: `START_PRINT` has heated the bed and nozzle by then, but nothing has been cleaned or probed yet.
 
 | Message contains | What it means | What to do |
 |---|---|---|
 | `disable_priming` | The Forge-X priming line is still on | Run `SET_MOD PARAM=disable_priming VALUE=1` ([Installation step 3](#3-set-the-forge-x-settings)) |
 | `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
+| `is not a filament type Auto Trim can use` | The filament type has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names (`CALIBRATION`, `SAVED_MESH`, or a name ending like `_N060`) | Give the filament profile a normal type in OrcaSlicer (PLA, PETG, TPU...) |
 | `MESH must be` or `CHECK must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
 | `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
 | `MESH=SAVED needs a saved bed mesh named` | There is no saved mesh with that name | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
@@ -522,9 +532,12 @@ Auto Trim stops the print before printing starts, so nothing is damaged, and the
 | `does not cover this print` | A saved mesh, or any mesh with `mesh_coverage: STOP`, does not reach under the whole print | Make sure Label objects is on and re-slice, or save a new full-bed mesh |
 | `no bed mesh` | Mapping failed | Look further up the console for a probing error |
 | `differs from the fresh mesh by` (with `CHECK=AREA`) | One spot measured very differently seconds after mapping | Make sure the plate is clean and seated flat, then print again |
+| `the bed check produced no readings` | The check probes failed | Look further up the console for a probing error |
 | `check points disagree by` (with `CHECK=AREA`) | The checked spots disagree by more than 0.4 mm | Look for something under the plate, or a bent or lifted plate |
 | `outside safe range` | The final offset would be beyond -0.8 or +0.8 mm | Check your values with `AUTO_TRIM_STATUS` and fix them with `AUTO_TRIM_SET` |
 | `not found. Is this Forge-X 1.4 or newer?` | A Forge-X command is missing | Update Forge-X, or check you are not on zMod |
+
+Klipper's own message `Malformed command 'AUTO_TRIM_PREPARE MATERIAL=...'` means that the filament type has a space in it. Take the space out in the OrcaSlicer filament profile and slice again.
 
 ### Stops of a command
 
@@ -536,7 +549,12 @@ Auto Trim stops the print before printing starts, so nothing is damaged, and the
 | `EXTRUDER is your print temperature` | `EXTRUDER=` is the nozzle temperature for the clean, 170 C or more |
 | `PROBE_COUNT` | `PROBE_COUNT=X,Y` or one number, 3 to 41 points per axis |
 | `already running`, `not while printing` | Wait for the print or calibration to finish |
+| `POINTS is 1 or 5` | Use `POINTS=1` (the centre only) or `POINTS=5` |
 | `AUTO_TRIM_SET: ... is the baseline filament` | Use `AUTO_TRIM_SET CALIBRATION=<mm>` for PLA |
+| `AUTO_TRIM_SET: ... is not an offset in mm`, `is not a trim in mm` | Give a number in millimetres, for example `0.02`. A calibration has to be inside the safety limits (-0.8 to 0.8) |
+| `AUTO_TRIM_SET: ... is not a filament`, `is not a filament type` | Use the filament type from OrcaSlicer, for example `MATERIAL=PETG` |
+| `NOZZLE is the nozzle diameter in mm` | `NOZZLE=` is a size between 0.1 and 1.5 mm, for example `NOZZLE=0.6` |
+| `Use AUTO_TRIM_SET CALIBRATION=` | Give `CALIBRATION=`, or `MATERIAL=` together with `TRIM=` (see [Commands](#commands)) |
 | `AUTO_TRIM_SAVED_MESH: NAME is a bed mesh profile name` | Use letters, digits, `_`, `-` and `.` only |
 
 ### Notices
@@ -548,6 +566,7 @@ Lines starting `!!` do not stop the print:
 - `no room for a purge line outside the print area`: the parts, skirt and brim plus clearance fill the bed. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 - `saved mesh is now '...', but printer.cfg has no mesh with that name yet`: after `AUTO_TRIM_SAVED_MESH NAME=`. Save a mesh under that name.
 - `the bed did not settle within the soak calibration, so no mesh was saved`: from `AUTO_TRIM_MESH_CALIBRATE`. The saved mesh is unchanged; check the plate and try again.
+- `bed soak calibration stopped because a print is running`: a print was started during a soak calibration. Nothing was saved; run the calibration again from a cold bed.
 
 ### Information lines
 
@@ -592,7 +611,7 @@ Run these in the Fluidd or Mainsail console.
 
 ## Start options
 
-Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-code.
+Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-code. Most have a setting in `auto_trim.cfg` that applies to every print without the option (see [Advanced settings](#advanced-settings)); the option wins for the files sliced with it. An option this edition does not know (`WIPE_COUNT=` and others of the zMod edition) does nothing, without a message (see [What is different from the zMod edition](#what-is-different-from-the-zmod-edition)).
 
 | Add | What it does |
 |---|---|
@@ -616,7 +635,7 @@ AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diam
 
 ## Advanced settings
 
-These rarely need changing. They are at the top of each macro in `auto_trim.cfg`, with a comment above each.
+These rarely need changing. They are at the top of each macro in `auto_trim.cfg`, with comments that explain them. In the file every name starts with `variable_`: `max_mesh_range` in the `AUTO_TRIM_PREPARE` table below is the line `variable_max_mesh_range: 0.6` under `[gcode_macro AUTO_TRIM_PREPARE]`. To change one, change the value on that line, save and run `RESTART`. If a line is missing, do not add it: your file is older than this page (see [What an older version is missing](#what-an-older-version-is-missing)), or the setting belongs to the zMod edition.
 
 In `AUTO_TRIM`:
 
@@ -669,7 +688,21 @@ Notes:
 - Values are stored in `mod_data/auto_trim_variables.cfg`, set by the `[save_variables]` section at the top of `auto_trim.cfg`.
 - The Forge-X "Load Z-OFFSET" (`load_zoffset`) can be on or off. Auto Trim sets the offset itself on every print.
 - Forge-X saves every offset change into its `z_offset` setting, so after each print that setting reads 0. If you use the Forge-X "Load Z-Offset during cleaning", cleaning will use 0; it adds its own safety margin above that.
-- Filament names come from the OrcaSlicer filament type, lowercased, with `-` turned into `_` (`PLA-CF` is stored as `pla_cf`).
+- Filament names come from the OrcaSlicer filament type, lowercased, with `-` turned into `_` (`PLA-CF` is stored as `pla_cf`). With a space in the type, Klipper cannot read the start line and stops with `Malformed command`.
+
+## What is different from the zMod edition
+
+The [zMod README](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) describes some settings and start options that do not exist here. The AD5M has no trash chute or rubber wiper, and Forge-X does some steps itself:
+
+| Only in the zMod edition | Here |
+|---|---|
+| `wipe_count` / `WIPE_COUNT=`, `cool_wipe_step` / `COOL_WIPE_STEP=`, `clean` / `CLEAN=`, `restore_tip` / `RESTORE_TIP=` | Forge-X's own nozzle clean, with Forge-X's settings (see [Build plate](#build-plate)) |
+| `purge_fallback`, `edge_clearance` | There are no stock edge lines on the AD5M. Without room for the purge line, the purge is skipped |
+| `zmod_preclean`, `keep_saved_mesh` | Not needed: they are about zMod's `START_PRINT` |
+| `SAVED_MESH=<name>`, `NAME=` for `AUTO_TRIM_MESH_CALIBRATE`, and a mesh name in `MESH=` | Not in this edition. `AUTO_TRIM_SAVED_MESH NAME=<name>` picks the saved mesh for every print (see [Saving a mesh](#saving-a-mesh-and-choosing-which-one)) |
+| `MESH=SHAPE` and the shape mesh addon | Not available for Forge-X |
+
+The offset and its learning, the meshes and their checks, the soak and the purge line work the same way. One default differs: the first print starts from `0.05` here (`default_calibration`), and from `0.0` on zMod.
 
 ## Forge-X versions
 
@@ -678,15 +711,31 @@ Notes:
 | 1.4.2 (and its later betas from 1.4.2-beta-4) | The print stage is shown through Forge-X's operation context (`_CONTEXT_STATE`), because `_PRINT_STATUS` was removed. A temporary offset from bed mesh validation is removed before Auto Trim sets its own. The default `clear_cooldown_temp` is 150 C |
 | 1.4.1 | The print stage is shown with `_PRINT_STATUS`. The default `clear_cooldown_temp` is 120 C |
 
-Auto Trim checks at the start of every print that the Forge-X commands it needs are there, and stops with `not found. Is this Forge-X 1.4 or newer?` if one is missing.
+Auto Trim checks at the start of every print that the Forge-X commands it needs are there, and stops with `not found. Is this Forge-X 1.4 or newer?` if one is missing. Forge-X's development branch was checked too, on 2026-12-25: nothing Auto Trim uses has changed there since 1.4.2.
 
-## Updating from 1.4.0
+## Updating Auto Trim
 
-1. Upload the new `auto_trim.cfg` to `mod_data`, replacing the old one, and `RESTART`. Check the version with `AUTO_TRIM_STATUS`.
-2. Your calibration, trims and soak calibrations are kept: they live in `auto_trim_variables.cfg`. If you changed settings at the top of the old `auto_trim.cfg`, set them again in the new file.
-3. On Forge-X 1.4.2, set `bed_mesh_validation` to 0 ([Installation step 3](#3-set-the-forge-x-settings)).
+1. Download [`auto_trim.cfg`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/blob/forge-x-auto-trim/auto_trim.cfg) from this branch.
+2. Upload it to `mod_data`, replacing the old one. The name must be exactly `auto_trim.cfg`: a browser can save a second download as `auto_trim (1).cfg`, and the printer would then keep using the old file.
+3. `RESTART`, then check the version with `AUTO_TRIM_STATUS`.
 
-Compare your `AUTO_TRIM_PREPARE` line with [Installation step 5](#5-set-up-orcaslicer): 1.5.1 added `FIRST_LAYER_MIN` and `FIRST_LAYER_MAX` (the purge line keeps clear of skirts and brims) and 1.6.0 added `NOZZLE=` (see [Nozzle sizes](#nozzle-sizes)); the rest of the start and end G-code is unchanged. Auto Trim for Forge-X 1.4.0 does not work on Forge-X 1.4.2: every print stops at the start with an unknown `_PRINT_STATUS` command. 1.5.0 fixes that.
+Your calibration, trims, soak calibrations and saved-mesh choice are kept: they live in `auto_trim_variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of the old file, set them again in the new one. Compare your `AUTO_TRIM_PREPARE` line with [Installation step 5](#5-set-up-orcaslicer), and read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
+
+### What an older version is missing
+
+`AUTO_TRIM_STATUS` shows the version the printer runs, after `forgex-`. Added in the last versions:
+
+| Added in | Settings, options and commands |
+|---|---|
+| 1.6.0 | `NOZZLE=` on the start line and for `AUTO_TRIM_SET` |
+| 1.5.1 | `FIRST_LAYER_MIN=` and `FIRST_LAYER_MAX=` on the start line, `footprint_clearance` |
+| 1.5.0 | `MESH=SAVED` and `MESH=AUTO`, `AUTO_TRIM_MESH_CALIBRATE`, `AUTO_TRIM_SAVED_MESH`, `PURGE_MACRO=` / `purge_macro`, `mesh_coverage`, `settle_ms` |
+
+Adding a missing setting to an old file does nothing, because the macros that use it are not in that file: update instead. 1.6.1 adds no settings, only fixes.
+
+### From 1.4.0
+
+Auto Trim for Forge-X 1.4.0 does not work on Forge-X 1.4.2: every print stops at the start with an unknown `_PRINT_STATUS` command. 1.5.0 fixed that. On Forge-X 1.4.2, also set `bed_mesh_validation` to 0 ([Installation step 3](#3-set-the-forge-x-settings)).
 
 ## Reporting problems
 
@@ -703,7 +752,9 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros for Forge-X. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history of the Forge-X edition |
-| `tests/test_forgex_macros.py` | Tests that render the macros with Klipper's template engine against Forge-X 1.4.2 and 1.4.1. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/test_forgex_macros.py` | Tests that render the macros with Klipper's template engine against Forge-X 1.4.2 and 1.4.1. Run all tests with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/test_audit_fixes.py` | The fixes of 1.6.1, with whole prints played through the learning (first prints, cancelled ones, new nozzle sizes) |
+| `tests/test_readme.py` | This page against `auto_trim.cfg`: every setting, default, option, command and stop message |
 | `tests/forgex_1_4_2_commands.txt`, `tests/forgex_1_4_1_commands.txt` | The commands each Forge-X version defines, taken from its tag, so the tests can check that every command Auto Trim sends exists |
 
 ## Credits

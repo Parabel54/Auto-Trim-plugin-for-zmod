@@ -336,8 +336,9 @@ class MeshCalibrateTests(unittest.TestCase):
                 render('AUTO_TRIM_MESH_CALIBRATE', state, {'BED': '60', 'PROBE_COUNT': bad})
 
     def test_no_print_during_calibration(self):
+        # a mesh calibration has the soak calibration running as well
         with self.assertRaises(Raised):
-            prepare(overrides={'AUTO_TRIM_MESH_CALIBRATE': {'active': True}})
+            prepare(overrides={'AUTO_TRIM_SOAK_CALIBRATE': {'running': True}, 'AUTO_TRIM_MESH_CALIBRATE': {'active': True}})
 
 
 class ProbeSpeedTests(unittest.TestCase):
@@ -412,7 +413,8 @@ class NozzleTests(unittest.TestCase):
     def test_new_size_starts_from_04_and_learns_into_its_own_keys(self):
         out = self.auto_trim({'trim_calibration': 0.05, 'trim_petg': 0.03}, 0.6, 'PETG')
         self.assertIn('SET_GCODE_OFFSET Z=0.08', out)
-        self.assertIn('SAVE_VARIABLE VARIABLE=trim_calibration_n060 VALUE=0.05', out)
+        self.assertNotIn('SAVE_VARIABLE', out)          # 1.6.1: saved when it is learned
+        self.assertIn('first_run VALUE=True', out)
         state = state_for(variables={'trim_calibration': 0.05, 'trim_calibration_n060': 0.05},
                           overrides={'AUTO_TRIM': dict(nozzle=0.6, nozzle_key='_n060', material='pla', applied=0.05,
                                                        first_run=False, learned=False)})

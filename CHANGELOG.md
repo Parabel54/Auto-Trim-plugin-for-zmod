@@ -8,6 +8,23 @@ Auto Trim for Forge-X is a separate edition of Auto Trim for zMod, adapted to th
 
 The version is in the header of `auto_trim.cfg`, in the README, and shown by `AUTO_TRIM_STATUS` (as `forgex-` followed by the version).
 
+## 1.6.1 (2026-12-25)
+
+The fixes of Auto Trim for zMod 3.9.26 that apply here. To update: replace `auto_trim.cfg` and `RESTART`. The G-code in the slicer and everything learned stay as they are.
+
+### Fixed
+- A first print (on a fresh install, or with a new nozzle size) that was cancelled or interrupted before its first layers were learned lost its "first print" status: the borrowed calibration was saved when the print started, so on the retry the babysteps went to the filament's trim instead of the calibration. The calibration is now saved only when the first layers have been learned (also when they needed no correction).
+- An `AUTO_TRIM_MESH_CALIBRATE` that stopped with an error before its soak calibration left itself marked as running. Every print then stopped with `a bed soak calibration is running`, which `AUTO_TRIM_SOAK_ABORT` could not clear, until Klipper restarted, and a later `AUTO_TRIM_SOAK_CALIBRATE` on its own went on to probe a full mesh and `SAVE_CONFIG`.
+- The 5-point check of the saved mesh (`MESH=SAVED`, and `MESH=AUTO` when it uses the saved mesh) could check a small print on a coarse mesh at a single point, where the spread is always 0. It now checks 5 different mesh points, the nearest ones not already picked.
+- Material names that would write Auto Trim's own values are refused with a clear message: `CALIBRATION`, `SAVED_MESH`, names ending in a nozzle-size suffix (`PLA_N060`), empty ones, and names with characters other than letters, digits, `-`, `_` and `+`.
+- `AUTO_TRIM_SET` refuses values that are not numbers (they were saved as 0) or are outside the safety range, and `NOZZLE=nan` no longer passes the nozzle size check on `AUTO_TRIM_PREPARE` and `AUTO_TRIM_SET`.
+
+### Documentation
+- README: how each setting is written in the file and which version added it, which settings and options of the zMod edition do not exist here (`wipe_count` and others), every stop message, and that each command has to stay on one line. Corrected: most checks run after `START_PRINT` has heated the printer, not before.
+- The notes at the top of `auto_trim.cfg` list every option of the `AUTO_TRIM_PREPARE` line.
+- Checked against Forge-X's development branch of 2026-12-25: nothing Auto Trim uses has changed since 1.4.2.
+- Tests: whole prints played through the learning, and the README against `auto_trim.cfg`.
+
 ## 1.6.0 (2026-12-18)
 
 Same nozzle-size changes as Auto Trim for zMod 3.9.25.
