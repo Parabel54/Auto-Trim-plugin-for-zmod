@@ -4,6 +4,8 @@ Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro
 
 Version 3.9.26 (2026-12-25). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). Printers running Forge-X or Kiln OS have their own editions: see [Forge-X edition](#forge-x-edition) and [Kiln OS edition](#kiln-os-edition).
 
+This page describes the newest release. If a setting in it is not in your `auto_trim.cfg`, your file is older: type `AUTO_TRIM_STATUS` in the console to see its version, and see [What an older version is missing](#what-an-older-version-is-missing).
+
 ## Contents
 
 1. [What Auto Trim does](#what-auto-trim-does)
@@ -64,6 +66,7 @@ Version 3.9.26 (2026-12-25). Release history: [CHANGELOG.md](CHANGELOG.md). Down
     - [Removing the addon](#removing-the-addon)
     - [Updates and the addon](#updates-and-the-addon)
 19. [Updating Auto Trim](#updating-auto-trim)
+    - [What an older version is missing](#what-an-older-version-is-missing)
 20. [Forge-X edition](#forge-x-edition)
 21. [Kiln OS edition](#kiln-os-edition)
 22. [Deep Calibration](#deep-calibration)
@@ -618,7 +621,13 @@ The nozzle is purged and cleaned at the trash chute, then cooled there before pr
 | `COOL_WIPE_STEP=25` | 220, 195, 170, 145, 121 C | Stringy filaments that ooze a lot while cooling |
 | `COOL_WIPE_STEP=0` | 220, 121 C only | Filaments that barely ooze; the shortest start |
 
-**How it wipes:** every wipe is zMod's full rubber wipe: three knocks at the chute, then the fast and slow side-to-side passes over the rubber. `wipe_count` (default `1`, 1 to 10) sets how many times each wipe goes over the rubber, for every wipe Auto Trim does: after the purge, while cooling, at probing temperature and after the reheat. For example `variable_wipe_count: 2` in `auto_trim.cfg` makes every wipe two full passes; `WIPE_COUNT=2` at the end of the `AUTO_TRIM_PREPARE` line (not `START_PRINT`) does it for one print. The console shows it at each wipe: `AUTO TRIM: rubber wipe (2 passes)`. If it shows a `gentle side-to-side rubber wipe` instead, that is Auto Trim 3.9.21 or older, which has no `WIPE_COUNT`: update.
+**How it wipes:** every wipe is zMod's full rubber wipe: three knocks at the chute, then the fast and slow side-to-side passes over the rubber.
+
+**More passes per wipe** (Auto Trim 3.9.22 or newer): `wipe_count` (default 1, 1 to 10) sets how many times each wipe goes over the rubber, for every wipe Auto Trim does: after the purge, while cooling, at probing temperature and after the reheat. Two ways to set it, for example to 2:
+- **In `auto_trim.cfg`:** under `[gcode_macro AUTO_TRIM_PREPARE]`, change `variable_wipe_count: 1` to `variable_wipe_count: 2`, then `RESTART`.
+- **In the start G-code:** add `WIPE_COUNT=2` at the end of the `AUTO_TRIM_PREPARE` line (not `START_PRINT`). It applies to the files sliced with that line, whatever `auto_trim.cfg` says.
+
+The console shows it at each wipe: `AUTO TRIM: rubber wipe (2 passes)`. If it shows `gentle side-to-side rubber wipe` instead, or your file has no `variable_wipe_count` line, the printer runs 3.9.21 or older, which has no such setting and ignores `WIPE_COUNT=`: [update](#updating-auto-trim).
 
 **Filament at the tip:** every wipe pulls the filament back 2 mm, once, whatever the `wipe_count`, so it cannot drip. When the nozzle is reheated before printing, Auto Trim pushes back all of it (the 3 mm retracted after the purge, plus 2 mm per wipe), so the purge line starts with filament at the tip. With the defaults that is 11 mm.
 
@@ -761,7 +770,7 @@ Run these in the Fluidd or Mainsail console.
 
 ## Start options
 
-Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-code.
+Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-code. Most have a setting in `auto_trim.cfg` that applies to every print without the option (see [Advanced settings](#advanced-settings)); the option wins for the files sliced with it. An option your version does not know does nothing, without a message (see [What an older version is missing](#what-an-older-version-is-missing)).
 
 | Add | What it does |
 |---|---|
@@ -776,9 +785,10 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift. An estimated minute and a half longer at the default `probe_speed` |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
 | `COOL_WIPE_STEP=70` | AD5X: wipe every this many degrees while the nozzle cools; 0 = only after the purge and at probing temperature |
-| `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print (default `wipe_count`) |
+| `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print, 1 to 10 (default `wipe_count`). 3.9.22 or newer |
 | `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X (`AUTO`, `TRASH` or `ZMOD`) |
 | `WIPE=<macro>` | Your own wipe macro, run after the reheat |
+| `RESTORE_TIP=<mm>` | Filament pushed back to the tip after the purge retraction (default `restore_tip`) |
 | `NOZZLE=<mm>` | The nozzle size of this print, for its own calibration and trims and the purge amounts. In OrcaSlicer: `{nozzle_diameter[0]}` (see [Nozzle sizes](#nozzle-sizes)) |
 | `FIRST_LAYER_MIN=x,y`, `FIRST_LAYER_MAX=x,y` | The box around the whole first layer (skirt, brim, supports, wipe tower), kept clear by the purge line. In OrcaSlicer: `{first_layer_print_min[0]},{first_layer_print_min[1]}` and `{first_layer_print_max[0]},{first_layer_print_max[1]}` |
 | `PURGE=0` | No purge line |
@@ -796,7 +806,7 @@ AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diam
 
 ## Advanced settings
 
-These rarely need changing. They are at the top of each macro in `auto_trim.cfg`, with a comment above each.
+These rarely need changing. They are at the top of each macro in `auto_trim.cfg`, with comments that explain them. In the file every name starts with `variable_`: `wipe_count` in the `AUTO_TRIM_PREPARE` table below is the line `variable_wipe_count: 1` under `[gcode_macro AUTO_TRIM_PREPARE]`. To change one, change the value on that line, save and run `RESTART`. If a line is missing, do not add it: your file is older than this page (see [What an older version is missing](#what-an-older-version-is-missing)).
 
 In `AUTO_TRIM`:
 
@@ -834,7 +844,7 @@ In `AUTO_TRIM_PREPARE`:
 | `soak_cal_max` | 2700 s | `SOAK=AUTO` with a calibration: the longest soak taken from it |
 | `clean` | `AUTO` | `AUTO` (trash chute on the AD5X, zMod's clean on the AD5M and AD5M Pro), `TRASH` or `ZMOD` |
 | `cool_wipe_step` | 70 C | AD5X: wipe every this many degrees while the nozzle cools |
-| `wipe_count` | `1` | AD5X: how many full passes over the rubber each wipe makes, for every wipe (1 to 10) |
+| `wipe_count` | `1` | AD5X: how many full passes over the rubber each wipe makes, for every wipe (1 to 10). 3.9.22 or newer |
 | `zmod_preclean` | `SKIP` | AD5X: `SKIP` zMod's pre-clean inside `START_PRINT`, or `KEEP` it. `KEEP` runs a copy of zMod 1.7's sequence, so check it after a zMod update |
 | `wipe_macro` | none | Your own wipe macro, run after the reheat |
 | `restore_tip` | automatic | Filament pushed back to the tip after the purge retraction, in mm: 3 on the AD5X, 0 on the AD5M. The wipes' retraction is added to it |
@@ -968,12 +978,27 @@ Without the addon, `MESH=SHAPE` uses a KAMP mesh and says so (`MESH=SHAPE needs 
 ## Updating Auto Trim
 
 1. Download the latest `zmod_auto_trim_v<version>_release.zip` from [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases).
-2. Upload its `auto_trim.cfg` to `mod_data`, replacing the old one.
+2. Upload its `auto_trim.cfg` to `mod_data`, replacing the old one. The name must be exactly `auto_trim.cfg`: a browser can save a second download as `auto_trim (1).cfg`, and the printer would then keep using the old file.
 3. `RESTART`, then check the version with `AUTO_TRIM_STATUS`.
 
 Your calibration, trims, soak calibrations and saved-mesh choice are kept: they live in zMod's `variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of `auto_trim.cfg`, set them again in the new file. Compare your OrcaSlicer start G-code with [Installation step 5](#5-set-up-orcaslicer): recent versions added `NOZZLE=` and `FIRST_LAYER_MIN`/`FIRST_LAYER_MAX` to the `AUTO_TRIM_PREPARE` line. Read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
 
 New releases are published automatically: when the version in `auto_trim.cfg` changes on `main`, a GitHub workflow creates the release with the notes from `CHANGELOG.md`, and a second one attaches the two zips (Auto Trim and the shape mesh addon).
+
+### What an older version is missing
+
+`AUTO_TRIM_STATUS` shows the version the printer runs. Added in the last releases:
+
+| Added in | Settings, options and commands |
+|---|---|
+| 3.9.26 | `SAVED_MESH=<name>` and `MESH=<name>` on the start line, `NAME=` for `AUTO_TRIM_MESH_CALIBRATE` |
+| 3.9.25 | `NOZZLE=` on the start line and for `AUTO_TRIM_SET` |
+| 3.9.23 | `FIRST_LAYER_MIN=` and `FIRST_LAYER_MAX=` on the start line, `footprint_clearance` |
+| 3.9.22 | `wipe_count`, and `WIPE_COUNT=` on the start line (they replace `rubber_wipe`) |
+| 3.9.21 | `AUTO_TRIM_SAVED_MESH` |
+| 3.9.20 | `keep_saved_mesh` |
+
+An older version ignores these start options without a message, except a mesh name in `MESH=`, which stops the print there. Adding a missing setting to an old file does nothing either, because the macros that use it are not in that file: update instead.
 
 ## Forge-X edition
 
@@ -1006,7 +1031,7 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history; each release's notes come from here |
-| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, a saved mesh chosen by name, and the fixes from the 3.9.25 audit. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, a saved mesh chosen by name, the fixes from the 3.9.25 audit, and this README against `auto_trim.cfg` (every setting, default, option and command). Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
 | `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
 | `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |

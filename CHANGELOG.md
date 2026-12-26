@@ -3,6 +3,15 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Nothing in the macros has changed since 3.9.26.
+
+### Documentation
+- README: how each setting is written in `auto_trim.cfg` (`wipe_count` is the line `variable_wipe_count: 1` under `[gcode_macro AUTO_TRIM_PREPARE]`), which version added the newer settings and options, and that an older file has to be updated to get them. `RESTORE_TIP=` was missing from the start options.
+- The notes at the top of `auto_trim.cfg` list every option of the `AUTO_TRIM_PREPARE` line. `WIPE_COUNT=`, `COOL_WIPE_STEP=`, `CLEAN=`, `WIPE=`, `RESTORE_TIP=`, `PURGE=` and `PURGE_MACRO=` were not in that list.
+- Tests: `tests/test_readme.py` checks every setting, default, option and command in the README against `auto_trim.cfg`, both ways.
+
 ## [3.9.26] - 2026-12-25
 
 A saved mesh can be chosen by name in the start G-code, and fixes from an outside audit of 3.9.25. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is.
