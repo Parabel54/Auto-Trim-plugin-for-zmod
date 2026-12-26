@@ -3,6 +3,22 @@
 All notable changes to Auto Trim for Kiln OS are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-25
+
+Fixes found in the audit of the zMod edition that also apply here, and one of this edition's own. In line with Auto Trim for zMod 3.9.26, checked against Kiln OS 1.3.0 (plugin API 1.28). To update: `UPDATE_PLUGIN NAME=auto_trim`, or replace the plugin folder and `RESTART`. The G-code in the slicer and everything learned stay as they are.
+
+### Fixed
+- A first print (on a fresh install, or with a new nozzle size) that was cancelled or stopped before its first layers were learned lost its "first print" status: its starting value was saved as if it had been learned, so on the retry the babysteps went to the filament's trim instead of the calibration. The starting value is now marked until the first layers have been learned, with or without babysteps. `AUTO_TRIM_STATUS` and the console show `starting value, not learned yet`. If you set a new Kiln Z offset before the retry (the screen's Z offset calibration, for example), the retry starts from that.
+- A print cancelled during `PRINT_START`, or stopped by the mesh check after it, left Kiln's Z offset at that print's value (calibration + trim), so the next print without Auto Trim, or a babystep while idle, started from it. The print is now watched from `AUTO_TRIM` on, and Kiln's Z offset goes back to the calibration. Learning still starts only after `PRINT_START`.
+- Filament types that would write Auto Trim's own values are refused with a clear message: `CALIBRATION`, `FORCE_...`, names ending in a nozzle-size suffix (`PLA_N060`), empty ones, and names with characters other than letters, digits, `-`, `_` and `+`.
+- `AUTO_TRIM_SET` refuses values that are not numbers (they were saved as 0) or are outside the safety range, and `NOZZLE=nan` no longer passes the nozzle size check. A saved Kiln Z offset that is not a number is not used as the starting value.
+
+### Documentation
+- README: every message Auto Trim can show, how to change a setting, which settings of the zMod edition do not exist here (`wipe_count` and others), why no drift is added in `KILN_Z_MODE` `mesh`, updating from 2.0.0. The comparison with Kiln OS was checked again for 1.3.0.
+
+### Tests
+- `tests/test_whole_print.py` plays whole prints through the macros, also with Kiln OS's own Z offset macros. `tests/test_readme.py` checks the README against `plugin.cfg`.
+
 ## [2.0.0] - 2026-12-18
 
 Brings the Kiln OS edition in line with Auto Trim for zMod 3.9.25, and onto Kiln OS 1.2 (plugin API 1.13 to 1.19). Cross-checked against Kiln's own features: what Kiln already does is left to it (README, "What Kiln OS already does").

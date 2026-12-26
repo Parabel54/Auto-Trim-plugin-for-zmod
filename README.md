@@ -1,8 +1,10 @@
 # Auto Trim for Kiln OS
 
-A [Kiln OS](https://github.com/djvalic/kiln-os) plugin that sets the first-layer Z offset for each filament and nozzle size, and learns from the corrections you make on the first layer.
+A [Kiln OS](https://github.com/kilnos-labs/kiln-os) plugin that sets the first-layer Z offset for each filament and nozzle size, and learns from the corrections you make on the first layer.
 
-Version 2.0.0 (2026-12-18), in line with Auto Trim for zMod 3.9.25. Plugin API 1.13 or newer (Kiln OS 1.2). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch; for zMod use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) (`main`), for Forge-X the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch.
+Version 2.0.1 (2026-12-25), in line with Auto Trim for zMod 3.9.26. Needs Kiln OS 1.2 or newer (plugin API 1.13), checked against Kiln OS 1.3.0 (plugin API 1.28). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch; for zMod use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) (`main`), for Forge-X the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch.
+
+This page describes the newest release. `AUTO_TRIM_STATUS` in the console shows the version on your printer; see [Updating](#updating).
 
 ## Contents
 
@@ -28,9 +30,14 @@ Version 2.0.0 (2026-12-18), in line with Auto Trim for zMod 3.9.25. Plugin API 1
 8. [Mesh checks](#mesh-checks)
 9. [First-layer force](#first-layer-force)
 10. [Safety stops and messages](#safety-stops-and-messages)
+    - [Stops of a print](#stops-of-a-print)
+    - [Stops of a command](#stops-of-a-command)
+    - [Information lines](#information-lines)
 11. [Commands](#commands)
 12. [Settings](#settings)
-13. [Updating from 1.x](#updating-from-1x)
+13. [Updating](#updating)
+    - [From 2.0.0](#from-200)
+    - [From 1.x](#from-1x)
 14. [Reporting problems](#reporting-problems)
 15. [Repository files](#repository-files)
 16. [Credits](#credits)
@@ -57,7 +64,7 @@ Auto Trim for zMod also cleans the nozzle, soaks the bed, makes the mesh and dra
 
 ### Left to Kiln OS
 
-Checked against Kiln OS with plugin API 1.19 (December 2026):
+Checked against Kiln OS 1.3.0 (plugin API 1.28, December 2026):
 
 | Auto Trim for zMod | Kiln OS's own | Verdict |
 |---|---|---|
@@ -70,7 +77,7 @@ Checked against Kiln OS with plugin API 1.19 (December 2026):
 | Shape mesh addon (`MESH=SHAPE`) | (none) | Not included: it is a module for zMod's Klipper |
 | Optional bed check after the mesh (`CHECK=AREA`) | (none) | Not included: it has to run right after the mesh with the nozzle still cool, inside Kiln's start. It is off by default in zMod too, because it mostly measures probe repeatability |
 | `AUTO_TRIM_MESH_CALIBRATE`, `AUTO_TRIM_SAVED_MESH` | A full `BED_MESH_CALIBRATE` saves the `default` mesh and its centre; `BED_SOAK_CALIBRATE` | Kiln's |
-| zMod settings checks, `START_PRINT` handling, trash chute and rubber wipes, `wipe_count`, edge lines | Kiln's own start | Not applicable |
+| zMod settings checks, `START_PRINT` handling, trash chute and rubber wipes (`wipe_count`, `cool_wipe_step`), edge lines | Kiln's own start | Not in this edition: these settings and start options do not exist here |
 
 The 1.x Kiln edition had its own print start, `AUTO_TRIM_PRINT_START`, because Kiln's `PRINT_START` then probed while the nozzle was still cooling. Kiln's start now waits for the nozzle to settle at its standby temperature, brushes it and handles a cancel during the start, so 2.0 uses Kiln's `PRINT_START` and drops its own.
 
@@ -87,10 +94,12 @@ The 1.x Kiln edition had its own print start, `AUTO_TRIM_PRINT_START`, because K
 ### How the two work together
 
 1. `AUTO_TRIM`, before `PRINT_START`, works out calibration + trim for the filament and nozzle, checks it, and saves it as Kiln's Z offset.
-2. `PRINT_START` runs as always. Every Z mode applies the saved offset (`_APPLY_Z_OFFSET`), so the prime line, the first colour and the print use it. In Z mode `auto`, Kiln adds the centre drift on top.
+2. `PRINT_START` runs as always. Every Z mode applies the saved offset (`_APPLY_Z_OFFSET`), so the prime line, the first colour and the print use it. In Z mode `auto`, Kiln adds the centre drift on top. From Kiln OS 1.2.1 the console confirms it: `Z offset for this print: 0.015 mm (saved 0.015)`.
 3. `AUTO_TRIM_FIRST_LAYER`, after `PRINT_START`, notes the offset Kiln applied, checks a mesh probed for this print, and starts watching the first layers.
 4. When layer 3 starts, the babysteps made since are learned for that filament and nozzle.
 5. `AUTO_TRIM_LEARN`, in the end G-code, learns for prints too short to get there, and puts Kiln's Z offset back to the calibration (see [Kiln's Z offset](#kilns-z-offset)). `PRINT_END` then applies it.
+
+A print that is cancelled or stopped before step 5, also during `PRINT_START`, is noticed a few seconds later: nothing more is learned, and Kiln's Z offset goes back to the calibration the same way.
 
 Auto Trim changes no Kiln macro, setting or file: it only writes Kiln's saved Z offset, the way the plugin API describes for a plugin that sets the offset during a print.
 
@@ -106,7 +115,7 @@ Auto Trim changes no Kiln macro, setting or file: it only writes Kiln's saved Z 
 
 Do not use Auto Trim for zMod (`auto_trim.cfg`) on Kiln OS, also not through the zmod-compat plugin: it brings its own nozzle clean, soak, mesh and purge, which would run on top of Kiln's. Use this plugin instead.
 
-**Status:** beta. The macros are checked by tests that render them with Klipper's template engine against Kiln OS's commands (see [Repository files](#repository-files)). 2.0.0 has not yet run on a printer: watch the console on your first prints.
+**Status:** beta. 2.0.0 has printed on an AD5X with Kiln OS: the offset, the mesh check, learning at layer 3 and the first-layer force worked as described here. The fixes in 2.0.1 are checked by tests that play whole prints through the macros, also with Kiln OS 1.3.0's own Z offset macros (see [Repository files](#repository-files)), but have not been printed yet: watch the console on your first prints.
 
 ## Installation
 
@@ -125,7 +134,7 @@ Later versions: `UPDATE_PLUGIN NAME=auto_trim` in the console.
 **Option B: from the release zip** (no git needed). Download `kiln_auto_trim_v<version>.zip` from the [latest Kiln OS release](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases?q=kiln&expanded=true) (tags `kiln-v...`). It holds an `auto_trim` folder. Copy it to the printer (WinSCP, or `scp`) and over SSH:
 ```sh
 cd /data/ad5x/plugins
-unzip /path/to/kiln_auto_trim_v2.0.0.zip
+unzip /path/to/kiln_auto_trim_v<version>.zip
 chown -R klipper:klipper auto_trim
 ```
 Later versions: delete the `auto_trim` folder, unzip the new zip the same way, then `RESTART`. Your learned values are kept: they live in Kiln's `variables.cfg`, not in the plugin folder.
@@ -134,7 +143,7 @@ Then, with either option, in the console:
 ```
 ENABLE_PLUGIN NAME=auto_trim
 ```
-Klipper restarts. `AUTO_TRIM_STATUS` should report `AUTO TRIM vkiln-2.0.0`.
+Klipper restarts. `AUTO_TRIM_STATUS` should now show a line starting `AUTO TRIM vkiln-`, with the version number.
 
 ### 2. Set up OrcaSlicer
 
@@ -153,6 +162,8 @@ AUTO_TRIM_FIRST_LAYER
 | `SET_PRINT_STATS_INFO TOTAL_LAYER=...` | The number of layers, for the screen |
 | `AUTO_TRIM_FIRST_LAYER` | Notes the offset Kiln applied, checks the mesh, watches the first layers. Must come after `PRINT_START` |
 
+**Keep each command on one line,** with all its options. The box in OrcaSlicer wraps long lines on the screen, which is fine, but a line break inside the `AUTO_TRIM` or `PRINT_START` line cuts off every option after it.
+
 With zmod-compat's `START_PRINT` instead of `PRINT_START`, put the two Auto Trim lines around that line the same way.
 
 **Layer change G-code:**
@@ -167,7 +178,7 @@ AUTO_TRIM_LEARN
 PRINT_END
 ```
 
-Check that every filament profile has the right filament type (PLA, PETG, TPU...): that selects the trim. If a filament's start G-code contains `SET_GCODE_OFFSET`, delete it: it would override the offset.
+Check that every filament profile has the right filament type (PLA, PETG, TPU...): that selects the trim. The type becomes part of a saved name (`PLA-CF` is saved as `pla_cf`), so it can have letters, digits, `-`, `_` and `+` only, and no spaces. If a filament's start G-code contains `SET_GCODE_OFFSET`, delete it: it would override the offset.
 
 ### 3. Re-slice
 
@@ -184,7 +195,7 @@ Babystep the first layer as you normally would, from the touch screen, Fluidd or
 AUTO TRIM: first 2 layers printed (now on layer 3), learning the first-layer offset
 AUTO TRIM: calibration -0.07 -> -0.09 (babysteps -0.02)
 ```
-On the very first print, and on the first print with a new nozzle size, the correction goes to the calibration whatever the filament.
+On the very first print, and on the first print with a new nozzle size, the correction goes to the calibration whatever the filament. A first print that is cancelled or stopped before its first layers are learned does not count: the next one is the first print again. It starts from the same value (the console says `starting value, not learned yet`), or from Kiln's Z offset if you have set a new one in the meantime, for example with the screen's Z offset calibration.
 
 A print cancelled during the first two layers teaches nothing, so a failed first layer cannot store a bad value. A print cancelled later keeps its first-layer correction, which was already saved.
 
@@ -204,7 +215,7 @@ A print cancelled during the first two layers teaches nothing, so a failed first
 |---|---|
 | PLA | the calibration of that nozzle size: every filament moves with it |
 | Any other filament | only that filament's trim, for that nozzle size |
-| The first print (with that nozzle size) | the calibration |
+| The first print with that nozzle size, until its first layers have been learned | the calibration |
 
 ### Starting adjustments per filament
 
@@ -246,9 +257,11 @@ Kiln keeps one saved Z offset and applies it in every print start. Auto Trim wri
 
 - **Before the print** (`AUTO_TRIM`): this print's offset, calibration + trim.
 - **During the print:** Kiln saves every babystep into it (that is how Kiln works); Auto Trim learns the first layers' ones for the filament and nozzle.
-- **After the print** (`AUTO_TRIM_LEARN`, or a cancel): back to the calibration of that nozzle (PLA). Prints sliced without the Auto Trim lines, the screen's Z offset and Kiln's Z offset step then start from your PLA calibration. `variable_restore_kiln_offset: False` leaves it at the print's value plus its babysteps instead.
+- **After the print** (`AUTO_TRIM_LEARN`, or when it is cancelled or stopped, also during `PRINT_START`): back to the calibration of that nozzle (PLA). Prints sliced without the Auto Trim lines, the screen's Z offset and Kiln's Z offset step then start from your PLA calibration. `variable_restore_kiln_offset: False` leaves it at the print's value plus its babysteps instead.
 
-The Z offset you set on the screen or with `SET_GCODE_OFFSET` while idle is Kiln's, and the next `AUTO_TRIM` replaces it. To change Auto Trim's values, use `AUTO_TRIM_SET`, or babystep during a print.
+The Z offset you set on the screen or with `SET_GCODE_OFFSET` while idle is Kiln's. Until a first print has been learned, Auto Trim starts from it; after that, the next `AUTO_TRIM` replaces it. To change Auto Trim's values, use `AUTO_TRIM_SET`, or babystep during a print.
+
+`AUTO_TRIM MATERIAL=PETG` typed in the console, with no print running, shows the offset a PETG print would get. A few seconds later Kiln's Z offset goes back to the calibration by itself.
 
 ## Kiln's Z modes
 
@@ -260,6 +273,8 @@ Auto Trim works with every Kiln Z mode (`KILN_Z_MODE`), because each one applies
 | `auto` | Probes the bed centre and compares it with the centre saved with the full mesh; within 0.3 mm the saved mesh plus that drift, else a new mesh of the print area | The offset plus Kiln's drift. The drift is measured each print, so it is not learned. Close to Auto Trim for zMod's `MESH=AUTO`, with one point instead of five |
 | `stock` | The stock centre check against the saved mesh | The offset on the saved mesh |
 | `none` | The saved mesh, nothing probed | The offset on the saved mesh. Fastest; the saved mesh must still match the bed |
+
+**Why the offset does not change from print to print in mode `mesh`:** the mesh is probed just before the print, so the height of the bed at that moment is already in it, and there is no drift left to add. Only mode `auto` adds one, because it prints on a mesh saved earlier. The offset itself changes only when you correct a first layer, so `no first-layer babysteps, calibration stays -0.01` is the normal line once your first layers look right.
 
 ## Mesh checks
 
@@ -292,15 +307,52 @@ The weight monitor is started for the first layer only when it is off, and stopp
 
 ## Safety stops and messages
 
+### Stops of a print
+
+The first four come from the `AUTO_TRIM` line, before `PRINT_START` heats or moves anything. The last two come from `AUTO_TRIM_FIRST_LAYER`, after `PRINT_START` and before the first layer.
+
 | Message contains | What it means | What to do |
 |---|---|---|
 | `this is the Kiln OS edition of Auto Trim` | Kiln's Z offset handling was not found | Update Kiln OS to 1.2 or newer |
-| `outside the safe range` | The offset would be beyond -0.8 to 0.8 mm (or Kiln's `SET_GCODE_OFFSET` limits) | Check the values with `AUTO_TRIM_STATUS`, fix them with `AUTO_TRIM_SET` |
+| `is not a filament type Auto Trim can use` | The filament type is empty, was not filled in by the slicer, has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names (`CALIBRATION`, `FORCE_...`, or a name ending like `_N060`) | Check the filament type in the OrcaSlicer filament profile, and that the line has `MATERIAL={filament_type[initial_extruder]}` |
 | `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer |
-| `the mesh varies by` | A mesh probed for this print varies by more than 0.6 mm | Make sure the plate is seated flat with nothing under it, then print again |
+| `outside the safe range` | The offset would be beyond -0.8 to 0.8 mm (or Kiln's `SET_GCODE_OFFSET` limits) | Check the values with `AUTO_TRIM_STATUS`, fix them with `AUTO_TRIM_SET` |
 | `no bed mesh after PRINT_START's mesh` | The mesh failed | Look further up the console for a probing error |
-| `AUTO_TRIM was not run before PRINT_START` (notice) | The start G-code has `AUTO_TRIM_FIRST_LAYER` but not `AUTO_TRIM` | Add the `AUTO_TRIM` line before `PRINT_START` |
-| `AUTO_TRIM_SET: ... is the baseline filament` | Use `AUTO_TRIM_SET CALIBRATION=<mm>` for PLA | |
+| `the mesh varies by` | A mesh probed for this print varies by more than 0.6 mm | Make sure the plate is seated flat with nothing under it, then print again |
+
+Klipper's own message `Malformed command 'AUTO_TRIM MATERIAL=...'` means that the filament type has a space in it. Take the space out in the OrcaSlicer filament profile and slice again.
+
+### Stops of a command
+
+`AUTO_TRIM_SET` saves nothing when it shows one of these:
+
+| Message contains | What it means | What to do |
+|---|---|---|
+| `NOZZLE is the nozzle diameter in mm` | `NOZZLE=` is not a size between 0.1 and 1.5 mm | For example `NOZZLE=0.6` |
+| `is not an offset in mm between` | `CALIBRATION=` is not a number, or is outside the safety range (-0.8 to 0.8 mm) | Use a value such as `0.02` or `-0.05`, with a decimal point |
+| `is not a trim in mm` | `TRIM=` is not a number, or is far too large | Use a value such as `0.03` |
+| `is the baseline filament` | PLA has no trim: its offset is the calibration | `AUTO_TRIM_SET CALIBRATION=<mm>` |
+| `is not a filament type`, `is not a filament` | `MATERIAL=` is empty, has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names | Use the filament type of the slicer profile |
+| `Use AUTO_TRIM_SET CALIBRATION=` | The command has neither `CALIBRATION=` nor `MATERIAL=` with `TRIM=` | See [Commands](#commands) |
+
+### Information lines
+
+These only inform. None of them stops a print:
+
+| Message contains | What it means |
+|---|---|
+| `AUTO_TRIM was not run before PRINT_START` | The start G-code has `AUTO_TRIM_FIRST_LAYER` but not `AUTO_TRIM`, so this print learns nothing. Add the `AUTO_TRIM` line before `PRINT_START` |
+| `starting value, not learned yet` | No first print with this nozzle size has been learned yet: its corrections go to the calibration (see [Your first prints](#your-first-prints)) |
+| `AUTO TRIM: Kiln applied` | The offset in use is not the one Auto Trim saved: Kiln added the centre drift of Z mode `auto`, or something changed it during `PRINT_START`. Corrections are measured from there, so the difference is not learned |
+| `is smaller than the part outlines` | The parts are wider higher up than on their first layer. Only the first layer needs the mesh |
+| `the slicer does not report layer numbers` | Add the Layer change G-code ([Installation step 2](#2-set-up-orcaslicer)) |
+| `no first-layer babysteps` | You corrected nothing, so nothing changes |
+| `after the first layers, not learned` | A babystep made from layer 3 on was for this print only |
+| `print ended`, `nothing learned` | The print was cancelled or stopped. Without `nothing learned`, its first layers had been learned already |
+| `the print did not get past its start` | It was cancelled or stopped during `PRINT_START`, or `AUTO_TRIM` was typed in the console with no print running |
+| `Kiln Z offset back to the calibration` | See [Kiln's Z offset](#kilns-z-offset) |
+| `first-layer force not measured`, `no pressing readings` | The weight monitor gave nothing to use. Only the force report is missing |
+| `its force is not used` | You corrected this first layer, so its force does not count as the reference for the filament |
 
 ## Commands
 
@@ -309,17 +361,18 @@ The weight monitor is started for the first layer only when it is off, and stopp
 | `AUTO_TRIM MATERIAL=<type> [NOZZLE=<mm>]` | Start G-code, before `PRINT_START`: chooses and saves the offset |
 | `AUTO_TRIM_FIRST_LAYER` | Start G-code, after `PRINT_START`: notes the offset, checks the mesh, watches the first layers |
 | `AUTO_TRIM_LEARN` | End G-code, before `PRINT_END`: learns for short prints, puts Kiln's Z offset back to the calibration |
-| `AUTO_TRIM_STATUS` | The calibration, trims and force references of every nozzle size, and Kiln's Z offset now |
+| `AUTO_TRIM_STATUS` | The version, the calibration, trims and force references of every nozzle size, and Kiln's Z offset now |
 | `AUTO_TRIM_SET CALIBRATION=<mm> [NOZZLE=<mm>]` | Sets the calibration by hand (default nozzle: Kiln's size) |
 | `AUTO_TRIM_SET MATERIAL=<type> TRIM=<mm> [NOZZLE=<mm>]` | Sets one filament's trim by hand |
 
 ## Settings
 
-In `local.cfg`, for example:
+Change them in `local.cfg`, not in `plugin.cfg` (an update replaces that file): the macro's name in a `[gcode_macro ...]` line, and the setting with `variable_` in front of its name. For example:
 ```
 [gcode_macro AUTO_TRIM]
 variable_max_offset: 0.6
 ```
+Then `RESTART`.
 
 | Macro | Setting | Default | What it does |
 |---|---|---|---|
@@ -335,11 +388,24 @@ variable_max_offset: 0.6
 | `AUTO_TRIM_LEARN` | `learn_after_layers` | 2 | Corrections are learned once this many layers are printed |
 | `AUTO_TRIM_LEARN` | `learn_above_z` | 1.0 mm | Without layer numbers: learned once the nozzle stays above this |
 
-Values are saved in Kiln's `variables.cfg` with the plugin's prefix, as the plugin API asks: `auto_trim_calibration`, `auto_trim_<filament>` (0.4 mm nozzle), the same with `_n<size in hundredths>` for other sizes (`auto_trim_petg_n060`), `auto_trim_force_<filament>` and `auto_trim_force_n_<filament>`.
+Settings of Auto Trim for zMod that are not in this table (`wipe_count`, `mesh`, `soak`, `check`, `purge` and others) do not exist in this edition, because Kiln OS does those parts (see [Left to Kiln OS](#left-to-kiln-os)).
 
-## Updating from 1.x
+Values are saved in Kiln's `variables.cfg` with the plugin's prefix, as the plugin API asks: `auto_trim_calibration`, `auto_trim_<filament>` (0.4 mm nozzle), the same with `_n<size in hundredths>` for other sizes (`auto_trim_petg_n060`), `auto_trim_calibration_first` (1 or 2 until the first print with that nozzle size has been learned, then 0), `auto_trim_force_<filament>` and `auto_trim_force_n_<filament>`.
 
-1. `UPDATE_PLUGIN NAME=auto_trim` (installed from git), or replace the `auto_trim` folder with the release zip's, then `RESTART`.
+## Updating
+
+- **Installed from git:** `UPDATE_PLUGIN NAME=auto_trim` in the console.
+- **Installed from the zip:** delete the `auto_trim` folder, unzip the new one the same way ([Installation step 1](#1-install-the-plugin)), then `RESTART`.
+
+`AUTO_TRIM_STATUS` shows the new version. Everything learned is kept: it is in Kiln's `variables.cfg`.
+
+### From 2.0.0
+
+The start, layer change and end G-code stay as they are. One thing to check: if your very first print on 2.0.0 (or the first with a new nozzle size) was not PLA and was cancelled before layer 3, the correction of the next try went to that filament's trim instead of the calibration. If PLA's first layer is off now, correct it once while printing PLA, or set the calibration with `AUTO_TRIM_SET CALIBRATION=<mm>`.
+
+### From 1.x
+
+1. Update the plugin as above.
 2. Your 1.x calibration and trims (`trim_calibration`, `trim_<filament>`) are read as the starting values; from the first print on they are saved under the new names.
 3. Change the start G-code: `AUTO_TRIM_PRINT_START` is gone, use Kiln's `PRINT_START` with the Auto Trim lines around it ([Installation step 2](#2-set-up-orcaslicer)). Add `NOZZLE=` to the `AUTO_TRIM` line.
 4. The force references of 1.x (`force_<filament>`) are not carried over: 2.0 measures through Kiln's weight monitor, with Kiln's counts per gram. A few uncorrected first layers make new ones. `AUTO_TRIM_FORCE_READ` and `AUTO_TRIM_FORCE_CALIBRATE` are gone with the plugin's Python module; `WEIGHT_MONITOR` is Kiln's.
@@ -355,12 +421,15 @@ Please include the output of `AUTO_TRIM_STATUS` and `KILN_Z_MODE`, your Kiln OS 
 | `plugin.json` | The plugin's name, version and the plugin API it needs |
 | `plugin.cfg` | The macros. Its header lists the sections of the file |
 | `README.md`, `CHANGELOG.md` | This document and the release history |
-| `tests/test_kiln_macros.py` | Tests that render every macro with Klipper's template engine against a Kiln OS printer state. Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/test_kiln_macros.py` | Tests that render every macro with Klipper's template engine against a Kiln OS printer state. Run all tests with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/test_whole_print.py` | Whole prints played through the macros: first prints, cancelled and stopped ones, new nozzle sizes. With `KILN_OS=<a clone of kiln-os>` set, Kiln's own Z offset macros are used |
+| `tests/test_readme.py` | This page against `plugin.cfg`: every setting, default, command and message |
 | `tests/kiln_commands.txt` | The commands Kiln OS defines, taken from its repository, so the tests can check that every command Auto Trim sends exists |
+| `.github/workflows/publish-kiln-release.yml` | Publishes the `kiln-v...` release and its zip when the version in `plugin.json` changes |
 
-The plugin has no Python module, so it runs on both of Kiln's Klipper hosts (klippy and kiln-host).
+The plugin has no Python module, only macros, for both of Kiln's Klipper hosts: klippy, and kiln-host, which the AD5X uses by default from Kiln OS 1.3.0.
 
 ## Credits
 
-- [Kiln OS](https://github.com/djvalic/kiln-os) by djvalic: the system this plugin runs on, its print start, Z offset handling and weight monitor.
+- [Kiln OS](https://github.com/kilnos-labs/kiln-os) by djvalic and its contributors: the system this plugin runs on, its print start, Z offset handling and weight monitor.
 - [Klipper](https://www.klipper3d.org/): the underlying firmware.

@@ -133,7 +133,55 @@ class OffsetTests(unittest.TestCase):
         out = render('AUTO_TRIM', state_for({'zoffset': {'z': -0.07}}), {'MATERIAL': 'PLA'})
         self.assertIn('from the Kiln Z offset', out)
         self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration VALUE=-0.07', out)
+        self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration_first VALUE=2', out)
         self.assertIn('VARIABLE=first_run VALUE=True', out)
+
+    def test_starting_value_not_learned_yet(self):
+        # 2: interrupted during a first print, so the Kiln offset is still that print's
+        v = {'auto_trim_calibration': -0.07, 'auto_trim_calibration_first': 2, 'zoffset': {'z': -0.045}}
+        out = render('AUTO_TRIM', state_for(v), {'MATERIAL': 'PETG'})
+        self.assertIn('calibration -0.07 (starting value, not learned yet) + trim 0.025', out)
+        self.assertIn('VARIABLE=first_run VALUE=True', out)
+        self.assertNotIn('VARIABLE=auto_trim_', out)            # both are saved already
+        # 1: the Kiln offset was put back to it, and has not been changed since
+        v = {'auto_trim_calibration': -0.07, 'auto_trim_calibration_first': 1, 'zoffset': {'z': -0.07}}
+        out = render('AUTO_TRIM', state_for(v), {'MATERIAL': 'PETG'})
+        self.assertIn('calibration -0.07 (starting value, not learned yet)', out)
+        self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration_first VALUE=2', out)
+        self.assertNotIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration VALUE', out)
+        # ... or has been: the new Kiln offset is the start, also with 1.x values around
+        v = {'auto_trim_calibration': -0.07, 'auto_trim_calibration_first': 1, 'zoffset': {'z': -0.12}, 'trim_calibration': 0.3}
+        out = render('AUTO_TRIM', state_for(v), {'MATERIAL': 'PETG'})
+        self.assertIn('calibration -0.12 (from the Kiln Z offset)', out)
+        self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration VALUE=-0.12', out)
+        self.assertIn('VARIABLE=first_run VALUE=True', out)
+        v['auto_trim_calibration_first'] = 0
+        out = render('AUTO_TRIM', state_for(v), {'MATERIAL': 'PETG'})
+        self.assertIn('(saved)', out)
+        self.assertIn('VARIABLE=first_run VALUE=False', out)
+
+    def test_a_kiln_offset_that_is_not_a_number_is_not_used(self):
+        for z in (float('nan'), float('inf'), 'x', None):
+            with self.subTest(z=z):
+                out = render('AUTO_TRIM', state_for({'zoffset': {'z': z}}), {'MATERIAL': 'PLA'})
+                self.assertIn('calibration 0.1 (from unit.cfg)', out)
+
+    def test_filament_names(self):
+        for mat in ('PLA', 'PLA-CF', 'PLA+', 'PA6-CF', 'Silk PLA', 'PLA_N06', 'CALIBRATED'):
+            with self.subTest(material=mat):
+                self.assertIn('VARIABLE=material', render('AUTO_TRIM', state_for(), {'MATERIAL': mat}))
+        for mat in ('', 'CALIBRATION', 'calibration_n060', 'CALIBRATION_FIRST', 'FORCE_PLA', 'FORCE_N_PLA', 'PLA_N060',
+                    'PLA"', 'PLA/PETG', "PLA'", '{filament_type[initial_extruder]}', 'PL\u00c1'):
+            with self.subTest(material=mat):
+                with self.assertRaises(Raised) as e:
+                    render('AUTO_TRIM', state_for(), {'MATERIAL': mat})
+                self.assertIn('not a filament type', str(e.exception))
+
+    def test_nozzle_that_is_not_a_number(self):
+        for nozzle in ('nan', 'inf', '-inf', '0', '0.4mm', '6'):
+            for macro, params in (('AUTO_TRIM', {'MATERIAL': 'PLA'}), ('AUTO_TRIM_SET', {'CALIBRATION': '0.01'})):
+                with self.subTest(macro=macro, nozzle=nozzle), self.assertRaises(Raised):
+                    render(macro, state_for(), dict(params, NOZZLE=nozzle))
 
     def test_values_of_version_1(self):
         out = render('AUTO_TRIM', state_for({'trim_calibration': 0.01, 'trim_petg': 0.02}), {'MATERIAL': 'PETG'})
@@ -202,7 +250,7 @@ class LearnTests(unittest.TestCase):
         self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_petg_n060 VALUE=0.05', out)
 
     def test_learn_after_two_layers(self):
-        state = state_for(overrides={'AUTO_TRIM': {'material': 'pla'}})
+        state = state_for(overrides={'AUTO_TRIM': {'material': 'pla', 'ready': True}})
         state['print_stats']['info'] = {'current_layer': 3}
         self.assertIn('_AUTO_TRIM_LEARN_NOW', render('_AUTO_TRIM_WATCH_STEP', state))
         state['print_stats']['info'] = {'current_layer': 2}
@@ -222,6 +270,17 @@ class LearnTests(unittest.TestCase):
         out = render('_AUTO_TRIM_WATCH_STEP', state)
         self.assertIn('_AUTO_TRIM_FORCE_END', out)
         self.assertIn('_AUTO_TRIM_RESTORE_KILN IDLE=1', out)
+
+    def test_watched_from_auto_trim_on_but_learned_only_after_print_start(self):
+        out = render('AUTO_TRIM', state_for(), {'MATERIAL': 'PLA'})
+        self.assertIn('VARIABLE=ready VALUE=False', out)
+        self.assertIn('UPDATE_DELAYED_GCODE ID=_AUTO_TRIM_WATCH DURATION=5', out)
+        state = state_for(overrides={'AUTO_TRIM': {'material': 'pla'}})
+        state['print_stats']['info'] = {'current_layer': 3}
+        out = render('_AUTO_TRIM_WATCH_STEP', state)
+        self.assertNotIn('_AUTO_TRIM_LEARN_NOW', out)
+        self.assertIn('UPDATE_DELAYED_GCODE ID=_AUTO_TRIM_WATCH DURATION=2', out)
+        self.assertIn('VARIABLE=ready VALUE=True', render('AUTO_TRIM_FIRST_LAYER', state))
 
 
 class ForceTests(unittest.TestCase):
@@ -276,6 +335,30 @@ class CommandTests(unittest.TestCase):
         self.assertIn('first-layer force PLA: 8.0 g (2 prints)', out)
         self.assertNotIn('FORCE_N', out)
         self.assertNotIn('N060', out)
+        self.assertNotIn('not learned yet', out)
+        out = render('AUTO_TRIM_STATUS', state_for(dict(v, auto_trim_calibration_first=0, auto_trim_calibration_first_n060=1)))
+        self.assertIn('0.4 mm nozzle: calibration=0.02"', out)
+        self.assertIn('0.6 mm nozzle: calibration=-0.01 (starting value, not learned yet)', out)
+        self.assertNotIn('FIRST:', out)
+
+    def test_set_by_hand(self):
+        v = {'auto_trim_calibration': 0.02, 'auto_trim_calibration_first': 1}
+        out = render('AUTO_TRIM_SET', state_for(v), {'CALIBRATION': '0.05'})
+        self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration VALUE=0.05', out)
+        self.assertIn('SAVE_VARIABLE VARIABLE=auto_trim_calibration_first VALUE=0', out)
+        self.assertNotIn('_first', render('AUTO_TRIM_SET', state_for(v, nozzle=0.6), {'CALIBRATION': '0.05'}))
+        self.assertNotIn('_first', render('AUTO_TRIM_SET', state_for(v), {'MATERIAL': 'PETG', 'TRIM': '0.05'}))
+
+    def test_set_refuses_what_is_not_a_number_or_not_a_filament(self):
+        for value in ('abc', '', 'nan', 'inf', '0,05', '0.9', '-0.9'):
+            with self.subTest(calibration=value), self.assertRaises(Raised):
+                render('AUTO_TRIM_SET', state_for(), {'CALIBRATION': value})
+        for value in ('abc', '', 'nan', '-inf', '1.7'):
+            with self.subTest(trim=value), self.assertRaises(Raised):
+                render('AUTO_TRIM_SET', state_for(), {'MATERIAL': 'PETG', 'TRIM': value})
+        for mat in ('', 'PLA', 'CALIBRATION', 'CALIBRATION_FIRST', 'FORCE_PLA', 'PETG_N060', 'PETG"'):
+            with self.subTest(material=mat), self.assertRaises(Raised):
+                render('AUTO_TRIM_SET', state_for(), {'MATERIAL': mat, 'TRIM': '0.01'})
 
 
 if __name__ == '__main__':
