@@ -1,3 +1,11 @@
+# 0.1.0-beta.10.4.0 — contact map (2026-12-29)
+
+- `DEEP_CALIBRATION_CONTACT_CALIBRATE`: how far the probe presses the bed down before it triggers, measured at 9 points in two rounds from the load cells' raw counts. Saved in `variables.cfg` only when the rounds agree and the points form a smooth surface.
+- `DEEP_CALIBRATION_CONTACT_CORRECT ENABLE=1`: corrects every mesh (probed, shape or loaded) for the difference to the middle of the bed. Off by default. The probed points are not changed, so saved meshes stay as measured and learned offsets stay valid.
+- New module `deep_calibration_contact.py` and `deep_calibration_contact.cfg`; the installer links the module. Idea and finding: azkodi4u's kiln-zero-gram-mesh.
+- Not yet run on a printer.
+- 492 software tests +64 subtests pass.
+
 # 0.1.0-beta.10.3.16 — zMod 1.7.7 and Klipper 14 (2026-12-01)
 
 - Contact estimate from `last_probe_position` (Klipper 13/14); `last_z_result` only on native Klipper 12.

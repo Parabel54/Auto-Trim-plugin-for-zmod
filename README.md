@@ -4,7 +4,7 @@
 
 A first-layer research suite for the Flashforge AD5X running zMod: it records what the printer measures during the first layer, labels it with what you judged by eye, finds the first-layer offset automatically with the load cell, and measures how long the bed takes to settle.
 
-Version 0.1.0-beta.10.3.16 (2026-12-01). **Development continuation of beta 10.3.15.**
+Version 0.1.0-beta.10.4.0 (2026-12-29). **Development continuation of beta 10.3.16.**
 
 ## Contents
 
@@ -15,32 +15,34 @@ Version 0.1.0-beta.10.3.16 (2026-12-01). **Development continuation of beta 10.3
 5. [Your first recording](#your-first-recording)
 6. [What is recorded](#what-is-recorded)
 7. [Labels](#labels)
-8. [Knee search: finding the offset automatically](#knee-search-finding-the-offset-automatically)
+8. [Knee search: finding the offset automatically](#beta-101-flow-aware-knee-search-and-temporary-fast-polling)
 9. [Guarded approach](#guarded-approach)
 10. [Strict bed soak calibration](#strict-bed-soak-calibration)
 11. [The 9 x 9 saved mesh macro](#the-9-x-9-saved-mesh-macro)
-12. [Recording by hand](#recording-by-hand)
-13. [Timing](#timing)
-14. [Sensor problems during a recording](#sensor-problems-during-a-recording)
-15. [Analysing recordings](#analysing-recordings)
-16. [What the recordings have shown so far](#what-the-recordings-have-shown-so-far)
-17. [Commands](#commands)
-18. [Settings](#settings)
-19. [Limits](#limits)
-20. [Files](#files)
+12. [Contact map: a bed that gives way unevenly](#contact-map-a-bed-that-gives-way-unevenly)
+13. [Recording by hand](#recording-by-hand)
+14. [Timing](#timing)
+15. [Sensor problems during a recording](#sensor-problems-during-a-recording)
+16. [Analysing recordings](#analysing-recordings)
+17. [What the recordings have shown so far](#what-the-recordings-have-shown-so-far)
+18. [Commands](#commands)
+19. [Settings](#settings)
+20. [Limits](#limits)
+21. [Files](#files)
 
 ## What Deep Calibration does
 
 Auto Trim sets the first-layer offset and learns from your babysteps. Deep Calibration looks underneath that: what the load cell, the accelerometer and the motion system actually measure while the first layer is printed, and how that relates to what a good first layer looks like.
 
-It does four things:
+It does five things:
 
 1. **Records the first layer.** The load cell under the bed, the accelerometer on the toolhead, the temperatures, and the exact nozzle position and offset, continuously from the first move of layer 1 until layer 2 starts.
 2. **Labels it.** Every babystep you make tells it something: lowering the nozzle means the offset before was too high, raising it means it was too close, and the offset you keep until layer 2 is labelled good. No typing during the print.
 3. **Finds the offset by itself (knee search).** It lowers the nozzle in small steps during the first layer until the load cell shows the nozzle starting to press the line, then backs off by a small margin. Auto Trim learns the result.
 4. **Measures the bed soak strictly.** How long your bed keeps moving after it is heated, with repeated probing until it is still within 0.01 mm for 10 minutes. Auto Trim's `SOAK=AUTO` uses the result.
+5. **Measures how far the probe presses the bed down (contact map),** at 9 points, and can correct the bed mesh for the difference between them. Off until you turn it on.
 
-Everything except the knee search is passive: recording and labelling never change the print. The knee search is the one command that moves the nozzle, and only when you ask for it.
+Recording and labelling never change the print. The knee search moves the nozzle during a first layer, and the contact map's correction changes the bed mesh; both only when you ask for it.
 
 ## Requirements
 
@@ -80,7 +82,7 @@ Over SSH:
 ```sh
 sh /usr/data/config/mod_data/deep_calibration_development_beta/install_deep_calibration.sh
 ```
-It links the five Python modules (`deep_calibration.py`, `deep_calibration_sensors.py`, `deep_calibration_mesh.py`, `deep_calibration_approach.py`, `deep_calibration_gcode.py`) into Klipper's extras folder. It never writes `user.cfg` or zMod's files, and refuses to overwrite a file of the same name that is not its own link. Run it again after every update.
+It links the Python modules (`deep_calibration.py`, `deep_calibration_sensors.py`, `deep_calibration_mesh.py`, `deep_calibration_approach.py`, `deep_calibration_gcode.py`, `deep_calibration_contact.py` and the shape mesh, `auto_trim_shape_mesh.py`) into Klipper's extras folder. It never writes `user.cfg` or zMod's files, and refuses to overwrite a file of the same name that is not its own link. Run it again after every update.
 
 ### 5. zMod settings and restart
 
@@ -94,7 +96,7 @@ Then `RESTART` while idle.
 
 | Command | Should show |
 |---|---|
-| `DEEP_CALIBRATION_STATUS` | version 0.1.0-beta.7 |
+| `DEEP_CALIBRATION_STATUS` | version 0.1.0-beta.10.4.0 |
 | `DC_APPROACH_STATUS` | installed, contact 1.0 mm/s |
 | `AUTO_TRIM_STATUS` | Auto Trim 3.9.12 or newer |
 
@@ -189,9 +191,17 @@ Only relative babysteps count (`SET_GCODE_OFFSET Z_ADJUST=`, which is what the s
 
 **What `GOOD` means:** the automatic `GOOD` means "kept until layer 2", not "checked and confirmed". If you did not look at the first layer, it is just the last offset. For analysis, note how the first layer actually came out, and whether layer 2 scraped.
 
+## Beta 10.4.0: contact map
+
+Current continuation: **0.1.0-beta.10.4.0**. Replace the full folder, rerun the installer (there is a new module) and reboot while idle. Nothing changes until you measure and turn the correction on. **Not yet run on a printer:** tested on a simulated bed with Klipper's own mesh code.
+
+New: `DEEP_CALIBRATION_CONTACT_CALIBRATE` measures at 9 points how far the probe presses the bed down before it triggers, and `DEEP_CALIBRATION_CONTACT_CORRECT ENABLE=1` corrects every mesh for the difference between them. See [Contact map](#contact-map-a-bed-that-gives-way-unevenly). The idea and the finding behind it are azkodi4u's [kiln-zero-gram-mesh](https://github.com/azkodi4u/kiln-zero-gram-mesh).
+
+Software tests: 492 pass with 64 subtests (22 more than 10.3.16).
+
 ## Beta 10.3.16: zMod 1.7.7 and Klipper 14
 
-Current continuation: **0.1.0-beta.10.3.16**. Replace the full folder, rerun the installer and reboot while idle. Needs nothing from zMod 1.7.7 beyond what 1.7.5 had; works on zMod 1.7.5, 1.7.6 and 1.7.7.
+Continuation at the time: **0.1.0-beta.10.3.16**. Replace the full folder, rerun the installer and reboot while idle. Needs nothing from zMod 1.7.7 beyond what 1.7.5 had; works on zMod 1.7.5, 1.7.6 and 1.7.7.
 
 zMod 1.7.7 (1 December 2026) moves the AD5X and AD5M to Klipper 14. I compared every Klipper and zMod file Deep Calibration depends on, as zMod ships them, with the Klipper 13 versions it was reviewed against, and loaded the approach module in a real Klipper 14 (with a `[probe]` and with a `[bltouch]`: the hook installs in both). **Not yet run on a printer with zMod 1.7.7.**
 
@@ -704,6 +714,37 @@ Two things to know before using it:
 - **The mesh is probed with the nozzle at 230 C.** Auto Trim probes at 121 C after cleaning. A hot nozzle touches slightly early, so this mesh reads about 0.06 mm higher than what Auto Trim measures, and Auto Trim's 5-point check corrects for it on every print that uses the saved mesh. For a saved mesh that matches Auto Trim, use `AUTO_TRIM_MESH_CALIBRATE BED=60 EXTRUDER=230` instead.
 - **9 x 9 with `mesh_pps: 5, 5`** makes Klipper interpolate a large mesh, which has been seen to stop printers with `Timer too close`. It ran fine on the AD5X it was developed on; with other printers, use `mesh_pps: 2, 2` or 7 x 7.
 
+## Contact map: a bed that gives way unevenly
+
+**The problem.** The nozzle is the probe. It touches the bed, presses it down, and only then do the load cells trigger. Klipper takes one fixed distance for that everywhere (`[probe] z_offset`, -0.25 mm on the AD5X). But the bed rests on two screws in front and one at the back, so it does not give way equally everywhere. azkodi4u measured this on an AD5X with Kiln OS ([kiln-zero-gram-mesh](https://github.com/azkodi4u/kiln-zero-gram-mesh)): the probe pressed about 0.20 mm in front and in the middle, and about 0.036 mm further at the back. A mesh cannot show that, and the nozzle then prints that much closer at the back.
+
+Your own printer may differ, so measure it. Two recordings from the AD5X this suite was developed on lean the same way: 1 to 4 g more nozzle force at the back than in front. That is close to the noise, so it is a hint, not proof.
+
+**Measure** (idle, about 30 minutes with the soak):
+```
+DEEP_CALIBRATION_CONTACT_CALIBRATE BED=60 EXTRUDER=220
+```
+It cleans the nozzle (Auto Trim's nozzle clean), heats the bed, waits 15 minutes (`SOAK=`), and then at 9 points, twice: probes as a mesh does, goes back up, and lowers the nozzle in 0.02 mm steps while it reads the load cells. From the force it works out where the nozzle first touched. It never goes lower than the probe did, and stops at 300 g. The result, looking down on the bed (example numbers):
+```
+DEEP CALIBRATION contact: mm the probe presses in before it triggers (bed stiffness, g/mm), left to right
+back    0.235 (2190)   0.231 (2250)   0.237 (2086)
+middle  0.203 (3100)   0.201 (3233)   0.202 (3050)
+front   0.202 (3402)   0.199 (3500)   0.197 (2915)
+```
+It is saved only if both rounds agree and the 9 points form a smooth surface. If the bed gives way evenly, it says that no correction is needed.
+
+**Correct** the meshes, once you have looked at the numbers:
+```
+DEEP_CALIBRATION_CONTACT_CORRECT ENABLE=1
+```
+From then on every mesh is corrected when it becomes active: a KAMP mesh, the shape mesh, or a saved one. `ENABLE=0` turns it off again. `DEEP_CALIBRATION_CONTACT_STATUS` shows the map and the last correction.
+
+- **Your offsets stay valid.** Only the difference to the middle of the bed is corrected; the middle keeps its height. (kiln-zero-gram-mesh corrects the whole height, so it needs a new Z offset afterwards.)
+- **Saved meshes stay as they were probed.** Only the mesh in use is corrected, so nothing is corrected twice, and Auto Trim's own checks against a saved mesh are not affected.
+- **To see whether it helps,** print the same first-layer patch in front, in the middle and at the back with the correction off and on.
+- Measure again after changing the bed screws, the plate or the probing speed (`probe_speed` in `deep_calibration_contact.cfg`, 1 mm/s as Auto Trim probes).
+- If zMod's nozzle control is on, it refuses to start, because pressing on the bed would stop the printer: `ZCONTROL_OFF` first.
+
 ## Recording by hand
 
 Any recording can be started and stopped from the console, for example an idle check of the sensors:
@@ -781,6 +822,10 @@ The latest faster-flow (~11mm3/s) first layer had a descending knee around-0.082
 | `DEEP_CALIBRATION_SOAK_CALIBRATE BED=<C>` | Strict soak calibration |
 | `DEEP_CALIBRATION_SOAK_STATUS` / `SOAK_ABORT` | Its progress, or stop it |
 | `DC_CALIBRATE_ONE_MM_AUTO_MESH` | Strict soak, then a 9 x 9 mesh saved as `auto` |
+| `DEEP_CALIBRATION_CONTACT_CALIBRATE BED=<C> [EXTRUDER=<C>] [SOAK=<min>] [ROUNDS=<n>]` | Clean, heat, soak, then the contact map |
+| `DEEP_CALIBRATION_CONTACT_MAP [ROUNDS=<n>] [HEATERS_OFF=1]` | Only the measurement, on a bed that is hot and homed already |
+| `DEEP_CALIBRATION_CONTACT_CORRECT ENABLE=<1 or 0>` | Correct every mesh for the measured map, or stop doing so |
+| `DEEP_CALIBRATION_CONTACT_STATUS` | The map, and whether meshes are corrected |
 | `DC_APPROACH_STATUS` / `DC_APPROACH_RESET` | The guarded approach |
 | `DEEP_CALIBRATION_MESH_STATUS`, `MESH_TRACE`, `MESH_TRACE_STOP`, `MESH_REQUIRE`, `MESH_TRAVEL_TEST` | Bed mesh diagnostics: which mesh is in use, and a trace of how it is applied while moving |
 
@@ -814,11 +859,12 @@ In `[deep_calibration]` in `deep_calibration.cfg`:
 | `max_file_mb`, `accel_rotate_mb`, `accel_max_mb`, `storage_reserve_mb` | 256, 32, 512, 64 | Storage limits |
 | `startup_integration` | False | Deep Calibration's own print start. Leave it off: Auto Trim prepares prints |
 
-In `[deep_calibration_approach]`: `approach_speed` (5 mm/s), `slow_clearance` (1 mm), `reference_max_age` (300 s). In `[deep_calibration]`: `accel_overflow_limit` (3 within 60 s).
+In `[deep_calibration_approach]`: `approach_speed` (5 mm/s), `slow_clearance` (1 mm), `reference_max_age` (300 s). In `[deep_calibration]`: `accel_overflow_limit` (3 within 60 s). In `[deep_calibration_contact]` (`deep_calibration_contact.cfg`): `probe_speed` (1 mm/s), `inset` (20 mm), `start_above` (0.6 mm), `step` (0.02 mm), `max_force` (300 g), `max_spread` (0.02 mm), `max_rms` (0.01 mm), `max_correction` (0.1 mm).
 
 ## Limits
 
 - **A development beta, used on one printer.** The knee search, the labels and the analysis are built on recordings from one AD5X, with PLA. The fitted knee, the noise-based threshold, the adaptive hold and the margin learning were checked against those recordings and in tests, not yet in a full search on the printer.
+- **The contact map has not run on a printer yet.** Watch the first run, with a hand near the power switch.
 - **Labels are your judgement.** The automatic `GOOD` means "kept", not "confirmed"; a first layer can look right and still be too close.
 - **The load cell reads in raw counts** unless `counts_per_gram` is set; the knee search's gram values assume about 43 counts per gram.
 - **The guarded approach depends on Klipper's probe code** and can stop Klipper from starting after a zMod update (see above).
@@ -835,6 +881,7 @@ In `[deep_calibration_approach]`: `approach_speed` (5 mm/s), `slow_clearance` (1
 | `deep_calibration_sensors.py` | Load cell, accelerometer and temperature capture |
 | `deep_calibration_mesh.py` | Bed mesh diagnostics |
 | `deep_calibration_approach.py` | The guarded approach |
+| `deep_calibration_contact.py`, `deep_calibration_contact.cfg` | The contact map and its mesh correction |
 | `install_deep_calibration.sh` | The installer |
 | `analyze.py`, `vibration_analysis.py`, `export_acceleration.py`, `make_plan.py` | Analysis tools (run on a computer) |
 | `tests/` | Automated tests (`python3 -m pytest tests`) |
