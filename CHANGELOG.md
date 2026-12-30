@@ -3,6 +3,27 @@
 All notable changes to Auto Trim for Kiln OS are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-29
+
+Auto Trim now follows a Z offset you set in Kiln, and can print on a saved mesh you name. Both come from a user's report. To update: `UPDATE_PLUGIN NAME=auto_trim`, or replace the plugin folder and `RESTART`. The G-code in the slicer and everything learned stay as they are.
+
+### Changed
+- A Kiln Z offset you set between two prints becomes the calibration of the next print's nozzle size: the screen's Z offset calibration, the setup wizard, `SET_GCODE_OFFSET Z=` in the console, or babysteps in a print without the Auto Trim lines. The filament trims stay and are added on top. Before, a learned calibration ignored it, and the next `AUTO_TRIM` overwrote it. What an interrupted print left behind is not taken for yours. Not followed with `restore_kiln_offset: False`.
+- `AUTO_TRIM_SET CALIBRATION=` while no print is running also sets Kiln's Z offset (for the nozzle size Kiln knows is fitted), so the two stay the same.
+- `AUTO_TRIM_STATUS` says when Kiln's Z offset was set since the last print.
+
+### Added
+- `MESH=<name>` on the `AUTO_TRIM` line: print on that saved mesh in Kiln's Z modes `none` and `stock`. Kiln itself always uses the one called `default`. For example `MESH=[bed_temperature_initial_layer_single]` with one mesh per bed temperature. The name is checked before anything heats, and a mesh more than 0.5 mm away from the `default` one stops the print.
+
+### After the update
+- The first print does not know yet whether you changed Kiln's Z offset. If it differs from the learned calibration, the console says so and gives the command to use it.
+
+### Documentation
+- README: Kiln's Z offset, a saved mesh by name, and what to do when the zero-gram mesh plugin is installed as well.
+
+### Tests
+- Whole prints with a Kiln Z offset set in between, also after cancelled and interrupted prints, with another nozzle size and with `restore_kiln_offset: False`; a saved mesh by name in every Z mode.
+
 ## [2.0.1] - 2026-12-25
 
 Fixes found in the audit of the zMod edition that also apply here, and one of this edition's own. In line with Auto Trim for zMod 3.9.26, checked against Kiln OS 1.3.0 (plugin API 1.28). To update: `UPDATE_PLUGIN NAME=auto_trim`, or replace the plugin folder and `RESTART`. The G-code in the slicer and everything learned stay as they are.

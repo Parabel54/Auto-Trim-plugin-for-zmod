@@ -20,7 +20,7 @@ import jinja2
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 ENV = jinja2.Environment('{%', '%}', '{', '}')
-KLIPPER = {'G1', 'G4', 'G90', 'G91', 'M400', 'SAVE_GCODE_STATE', 'RESTORE_GCODE_STATE', 'SET_GCODE_VARIABLE',
+KLIPPER = {'BED_MESH_PROFILE', 'G1', 'G4', 'G90', 'G91', 'M400', 'SAVE_GCODE_STATE', 'RESTORE_GCODE_STATE', 'SET_GCODE_VARIABLE',
            'RESPOND', 'SAVE_VARIABLE', 'UPDATE_DELAYED_GCODE'}
 # Kiln names starting with "_" that the plugin API lists as public (docs/plugin-api.md, "Public and
 # internal names"); the plugin may call or read only these
@@ -45,7 +45,7 @@ class Raised(Exception):
     pass
 
 
-def state_for(variables=None, nozzle=0.4, overrides=None, mesh_done=-1.0, weight=None, printing='printing'):
+def state_for(variables=None, nozzle=0.4, overrides=None, mesh_done=-1.0, weight=None, printing='printing', mode='mesh'):
     state = {'gcode_macro ' + n: dict(v) for n, (_, v) in MACROS.items()}
     for name, values in (overrides or {}).items():
         state['gcode_macro ' + name].update(values)
@@ -53,6 +53,8 @@ def state_for(variables=None, nozzle=0.4, overrides=None, mesh_done=-1.0, weight
     state['gcode_macro SET_GCODE_OFFSET'] = {'min_z': -1.0, 'max_z': 1.0}
     state['gcode_macro _AD5X_UNIT'] = {'z_offset': 0.1}
     state['gcode_macro _KILN_START_DONE'] = {'mesh': mesh_done, 'line': -1}
+    state['gcode_macro KILN_Z_MODE'] = {'mode': mode, 'source': 'saved'}
+    state['gcode_macro _CHECK_Z_APPLY'] = {'drift': 0}
     state.update(
         save_variables={'variables': dict(variables or {})},
         gcode={'commands': {c: {} for c in KILN | OWN | KLIPPER}},
@@ -61,7 +63,10 @@ def state_for(variables=None, nozzle=0.4, overrides=None, mesh_done=-1.0, weight
         print_stats={'state': printing, 'info': {}},
         gcode_move={'homing_origin': {'z': 0.05}, 'gcode_position': {'z': 0.2}},
         bed_mesh={'profile_name': 'adaptive', 'probed_matrix': [[0.0, 0.1, 0.2], [0.1, 0.2, 0.3], [0.2, 0.3, 0.4]],
-                  'mesh_min': [80.0, 80.0], 'mesh_max': [140.0, 140.0]},
+                  'mesh_min': [80.0, 80.0], 'mesh_max': [140.0, 140.0],
+                  'profiles': {'default': {'points': ((-2.0, -2.1), (-2.1, -2.2))},
+                               'PETG_70': {'points': [[-2.1, -2.2], [-2.2, -2.3], [-2.3, -2.4]]},
+                               'old': {'points': [[-1.4, -1.5], [-1.5, -1.6]]}}},
         exclude_object={'objects': [{'name': 'p', 'polygon': [[85, 85], [135, 85], [135, 135], [85, 135]]}]},
         ad5x_weight=weight if weight is not None else {'monitor': False, 'raw': 1000.0, 'counts_per_gram': 56})
     return state
@@ -142,7 +147,8 @@ class OffsetTests(unittest.TestCase):
         out = render('AUTO_TRIM', state_for(v), {'MATERIAL': 'PETG'})
         self.assertIn('calibration -0.07 (starting value, not learned yet) + trim 0.025', out)
         self.assertIn('VARIABLE=first_run VALUE=True', out)
-        self.assertNotIn('VARIABLE=auto_trim_', out)            # both are saved already
+        self.assertNotIn('VARIABLE=auto_trim_calibration VALUE', out)           # both are saved already
+        self.assertNotIn('VARIABLE=auto_trim_calibration_first', out)
         # 1: the Kiln offset was put back to it, and has not been changed since
         v = {'auto_trim_calibration': -0.07, 'auto_trim_calibration_first': 1, 'zoffset': {'z': -0.07}}
         out = render('AUTO_TRIM', state_for(v), {'MATERIAL': 'PETG'})
@@ -207,6 +213,42 @@ class OffsetTests(unittest.TestCase):
         del state['gcode_macro _APPLY_Z_OFFSET']
         with self.assertRaises(Raised):
             render('AUTO_TRIM', state, {'MATERIAL': 'PLA'})
+
+
+class SavedMeshTests(unittest.TestCase):
+
+    def test_the_name_is_checked_before_the_print_starts(self):
+        out = render('AUTO_TRIM', state_for(), {'MATERIAL': 'PETG', 'MESH': 'petg_70'})
+        self.assertIn('VARIABLE=mesh VALUE=\'"PETG_70"\'', out)            # upper and lower case do not matter
+        self.assertIn('VARIABLE=mesh VALUE=\'""\'', render('AUTO_TRIM', state_for(), {'MATERIAL': 'PETG'}))
+        self.assertIn('VARIABLE=mesh VALUE=\'""\'', render('AUTO_TRIM', state_for(), {'MATERIAL': 'PETG', 'MESH': ' '}))
+        with self.assertRaises(Raised) as e:
+            render('AUTO_TRIM', state_for(), {'MATERIAL': 'PETG', 'MESH': '80'})
+        self.assertIn('no saved mesh named 80. Saved: default, PETG_70, old.', str(e.exception))
+
+    def test_a_mesh_far_from_the_default_one_stops(self):
+        with self.assertRaises(Raised) as e:
+            render('AUTO_TRIM', state_for(), {'MATERIAL': 'PETG', 'MESH': 'old'})
+        self.assertIn('the saved mesh old is 0.6 mm above the default mesh', str(e.exception))
+        state = state_for()
+        del state['bed_mesh']['profiles']['default']
+        self.assertIn('VARIABLE=mesh', render('AUTO_TRIM', state, {'MATERIAL': 'PETG', 'MESH': 'old'}))
+
+    def first_layer(self, mode, mesh_done=-1.0, drift=0):
+        state = state_for(mesh_done=mesh_done, mode=mode, overrides={'AUTO_TRIM': {'material': 'petg', 'mesh': 'PETG_70'}})
+        state['gcode_macro _CHECK_Z_APPLY']['drift'] = drift
+        return render('AUTO_TRIM_FIRST_LAYER', state)
+
+    def test_loaded_only_where_kiln_printed_on_the_saved_mesh(self):
+        for mode in ('none', 'stock'):
+            self.assertIn('BED_MESH_PROFILE LOAD="PETG_70"', self.first_layer(mode))
+        for mode, done, drift in (('mesh', 12.0, 0), ('none', 12.0, 0), ('auto', -1.0, 0.04), ('auto', -1.0, 0), ('stock', -1.0, 0.04), ('', -1.0, 0)):
+            with self.subTest(mode=mode, done=done, drift=drift):
+                out = self.first_layer(mode, done, drift)
+                self.assertNotIn('BED_MESH_PROFILE', out)
+                self.assertIn('MESH=PETG_70 not used', out)
+        state = state_for(mode='none', overrides={'AUTO_TRIM': {'material': 'petg'}})
+        self.assertNotIn('BED_MESH_PROFILE', render('AUTO_TRIM_FIRST_LAYER', state))
 
 
 class FirstLayerTests(unittest.TestCase):

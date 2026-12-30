@@ -35,14 +35,14 @@ if os.environ.get('KILN_OS'):
 class Printer:
     """One printer: what it has saved, its live Z offset, and the state of the print."""
 
-    def __init__(self, saved=None, drift=0.0):
-        self.saved, self.drift = dict(saved or {}), drift
+    def __init__(self, saved=None, drift=0.0, mode='mesh'):
+        self.saved, self.drift, self.mode, self.loaded = dict(saved or {}), drift, mode, ''
         self.live, self.state, self.layer, self.z = 0.0, 'standby', None, 0.2
         self.own = {n: dict(v) for n, (_, v) in list(MACROS.items()) + list(KILN_MACROS.items())}
         self.timers, self.console, self.mesh, self.meshed = {}, [], [[0.0, 0.1], [0.1, 0.2]], -1.0
 
     def status(self):
-        s = state_for(self.saved, printing=self.state, mesh_done=self.meshed)
+        s = state_for(self.saved, printing=self.state, mesh_done=self.meshed, mode=self.mode)
         s.update({'gcode_macro ' + n: v for n, v in self.own.items()})
         s['gcode_move'] = {'homing_origin': {'z': self.live}, 'gcode_position': {'z': self.z}}
         s['print_stats']['info'] = {'current_layer': self.layer}
@@ -76,10 +76,16 @@ class Printer:
         elif name == '_SET_GCODE_OFFSET':
             self.live = round(float(p['Z']) if 'Z' in p else self.live + float(p['Z_ADJUST']), 6)
         elif name == 'SET_GCODE_OFFSET':
+            if 'Z' in p:        # while idle: set and saved
+                assert self.state not in ('printing', 'paused'), line
+                self.live, self.saved['zoffset'] = float(p['Z']), {'z': round(float(p['Z']), 4)}
+                return
             # a babystep during a print: the saved offset moves by the step too
             step = float(p['Z_ADJUST'])
             self.live = round(self.live + step, 6)
             self.saved['zoffset'] = {'z': round(self.saved['zoffset']['z'] + step, 4)}
+        elif name == 'BED_MESH_PROFILE':
+            self.loaded = p['LOAD']
         elif name == 'RESPOND':
             self.console.append(p.get('MSG', ''))
 
@@ -101,13 +107,14 @@ class Printer:
             self.timers['_AUTO_TRIM_WATCH'] = 0
             self.run(ENV.from_string(DELAYED['_AUTO_TRIM_WATCH']).render())
 
-    def start(self, material, nozzle=0.4, cancel_in_start=False):
+    def start(self, material, nozzle=0.4, cancel_in_start=False, mesh=''):
         self.state, self.layer = 'printing', None
-        self.command('AUTO_TRIM MATERIAL=%s NOZZLE=%s' % (material, nozzle))
+        self.command('AUTO_TRIM MATERIAL=%s NOZZLE=%s%s' % (material, nozzle, ' MESH=' + mesh if mesh else ''))
         self.wait()
         if cancel_in_start:
             return self.cancel()
-        self.apply_saved_offset()       # PRINT_START
+        self.loaded = 'default'         # PRINT_START
+        self.apply_saved_offset()
         self.wait()                     # it may run before the next line of the file
         self.command('AUTO_TRIM_FIRST_LAYER')
         self.layer = 1
@@ -207,10 +214,6 @@ class FirstPrint(unittest.TestCase):
                 p.finish()
                 self.assertAlmostEqual(p.saved['auto_trim_calibration'], -0.15)
                 self.assertEqual(p.saved['auto_trim_calibration_first'], 0)
-                # learned: from now on Auto Trim's own value is used
-                p.saved['zoffset'] = {'z': 0.2}
-                p.start('PLA')
-                self.assertAlmostEqual(p.live, -0.15)
 
     def test_learned_without_babysteps(self):
         p = Printer({'zoffset': {'z': 0.03}})
@@ -244,6 +247,161 @@ class FirstPrint(unittest.TestCase):
         self.assertEqual(p.saved['auto_trim_calibration_first_n060'], 0)
         self.assertNotIn('auto_trim_petg_n060', p.saved)
         self.assertAlmostEqual(p.saved['auto_trim_calibration'], 0.01)
+
+
+class KilnOffsetSetByTheUser(unittest.TestCase):
+    """A Kiln Z offset set since the last print is the new calibration; what a print left behind is not."""
+
+    def printed(self, material='PLA', saved=None, **kw):
+        p = Printer(saved or {'auto_trim_calibration': -0.005, 'auto_trim_calibration_first': 0, 'zoffset': {'z': -0.005}})
+        self.whole(p, material, **kw)
+        return p
+
+    @staticmethod
+    def whole(p, material, step=0, **kw):
+        p.start(material, **kw)
+        if step:
+            p.babystep(step)
+        p.reach_layer(3)
+        p.finish()
+
+    def test_calibrated_in_kiln_between_two_prints(self):
+        # a user's console: learned -0.005, Kiln's calibration saved -0.010 and then -0.015, PETG printed at 0.020
+        p = self.printed()
+        p.command('SET_GCODE_OFFSET Z=-0.01')
+        p.command('SET_GCODE_OFFSET Z=-0.015')
+        self.assertAlmostEqual(p.kiln, -0.015)
+        p.start('PETG')
+        self.assertAlmostEqual(p.live, 0.01)
+        self.assertIn('calibration -0.015 (the Kiln Z offset you set since the last print) + trim 0.025 = 0.01', '\n'.join(p.console))
+        p.babystep(0.01)
+        p.reach_layer(3)
+        p.finish()
+        self.assertAlmostEqual(p.saved['auto_trim_calibration'], -0.015)
+        self.assertAlmostEqual(p.saved['auto_trim_petg'], 0.035)        # PETG's babysteps are still PETG's
+        self.assertAlmostEqual(p.kiln, -0.015)
+        # and nothing moves when nothing is set
+        p.console.clear()
+        p.start('PETG')
+        self.assertIn('calibration -0.015 (saved)', '\n'.join(p.console))
+        self.assertAlmostEqual(p.live, 0.02)
+
+    def test_a_cancelled_print_leaves_nothing_to_adopt(self):
+        for in_start in (True, False):
+            with self.subTest(in_start=in_start):
+                p = self.printed()
+                p.start('PETG', cancel_in_start=in_start)
+                if not in_start:
+                    p.babystep(-0.05)
+                    p.cancel()
+                p.console.clear()
+                p.start('PLA')
+                self.assertAlmostEqual(p.live, -0.005)
+                self.assertIn('calibration -0.005 (saved)', '\n'.join(p.console))
+
+    def test_an_interrupted_print_leaves_nothing_to_adopt(self):
+        p = self.printed()
+        p.start('PETG')
+        p.babystep(-0.05)
+        p = Printer(p.saved)            # a power cut: Kiln's offset is still that print's
+        self.assertAlmostEqual(p.kiln, -0.03)
+        p.start('PETG')
+        self.assertAlmostEqual(p.live, 0.02)
+        self.assertAlmostEqual(p.saved['auto_trim_calibration'], -0.005)
+        p.reach_layer(3)
+        p.finish()
+        p.saved['zoffset'] = {'z': 0.03}            # and from then on it follows again
+        p.start('PLA')
+        self.assertAlmostEqual(p.live, 0.03)
+
+    def test_the_first_print_after_the_update_says_so(self):
+        p = Printer({'auto_trim_calibration': -0.005, 'zoffset': {'z': -0.015}})
+        p.start('PETG')
+        self.assertAlmostEqual(p.live, 0.02)
+        self.assertIn('AUTO_TRIM_SET CALIBRATION=-0.015', '\n'.join(p.console))
+        p.reach_layer(3)
+        p.finish()
+        p.console.clear()
+        p.start('PETG')
+        self.assertNotIn('AUTO_TRIM_SET', '\n'.join(p.console))
+
+    def test_a_new_nozzle_size_calibrated_in_kiln(self):
+        p = self.printed()
+        p.saved['zoffset'] = {'z': 0.06}            # the 0.6 fitted, then Kiln's calibration
+        self.whole(p, 'PLA', step=-0.01, nozzle=0.6)
+        self.assertAlmostEqual(p.saved['auto_trim_calibration_n060'], 0.05)
+        self.assertEqual(p.saved['auto_trim_calibration_first_n060'], 0)
+        self.assertAlmostEqual(p.saved['auto_trim_calibration'], -0.005)        # the 0.4's stays
+        # swapping back without setting anything uses the 0.4's own
+        p.start('PLA')
+        self.assertAlmostEqual(p.live, -0.005)
+
+    def test_set_by_hand_wins(self):
+        p = self.printed()
+        p.state, p.saved['zoffset'] = 'complete', {'z': -0.015}
+        p.command('AUTO_TRIM_SET CALIBRATION=-0.03')
+        self.assertAlmostEqual(p.kiln, -0.03)       # Kiln's offset follows it
+        self.assertAlmostEqual(p.live, -0.03)
+        p.start('PLA')
+        self.assertAlmostEqual(p.live, -0.03)
+        # for a nozzle that is not fitted, Kiln's offset is left alone
+        p.reach_layer(3)
+        p.finish()
+        p.command('AUTO_TRIM_SET CALIBRATION=0.07 NOZZLE=0.6')
+        self.assertAlmostEqual(p.kiln, -0.03)
+        p.start('PLA', nozzle=0.6)
+        self.assertAlmostEqual(p.live, 0.07)
+
+    def test_set_by_hand_during_a_print(self):
+        p = self.printed()
+        p.start('PETG')
+        p.command('AUTO_TRIM_SET CALIBRATION=-0.03')
+        self.assertAlmostEqual(p.live, 0.02)
+        self.assertAlmostEqual(p.kiln, 0.02)
+        p.reach_layer(3)
+        p.finish()
+        self.assertAlmostEqual(p.kiln, -0.03)
+        p.start('PLA')
+        self.assertAlmostEqual(p.live, -0.03)
+
+    def test_not_with_restore_off(self):
+        # Kiln's offset then holds the last print's, trim included: never a calibration
+        p = Printer({'auto_trim_calibration': -0.005, 'auto_trim_calibration_first': 0, 'zoffset': {'z': -0.005}})
+        p.own['AUTO_TRIM']['restore_kiln_offset'] = False
+        self.whole(p, 'PETG')
+        self.assertAlmostEqual(p.kiln, 0.02)
+        p.saved['zoffset'] = {'z': 0.1}
+        p.start('PETG')
+        self.assertAlmostEqual(p.live, 0.02)
+        p.reach_layer(3)
+        p.finish()
+        # turned on again: what is there is not taken for a calibration either
+        p.own['AUTO_TRIM']['restore_kiln_offset'] = True
+        p.start('PETG')
+        self.assertAlmostEqual(p.live, 0.02)
+
+    def test_status_says_what_the_next_print_does(self):
+        p = self.printed()
+        p.command('AUTO_TRIM_STATUS')
+        self.assertNotIn('takes it as the calibration', '\n'.join(p.console))
+        p.saved['zoffset'] = {'z': -0.015}
+        p.command('AUTO_TRIM_STATUS')
+        self.assertIn('Kiln Z offset now -0.015 (set since the last print, the next print takes it as the calibration)',
+                      '\n'.join(p.console))
+        self.assertNotIn('KILN:', '\n'.join(p.console))        # not listed as a filament
+
+
+class SavedMesh(unittest.TestCase):
+
+    def test_a_named_mesh_is_loaded_after_print_start(self):
+        p = Printer({'auto_trim_calibration': 0.02, 'auto_trim_calibration_first': 0, 'zoffset': {'z': 0.02}}, mode='none')
+        p.start('PETG', mesh='petg_70')
+        self.assertEqual(p.loaded, 'PETG_70')
+        p.reach_layer(3)
+        p.finish()
+        p.start('PETG')
+        self.assertEqual(p.loaded, 'default')
+        self.assertEqual(p.own['AUTO_TRIM']['mesh'], '')
 
 
 class EndedEarly(unittest.TestCase):
