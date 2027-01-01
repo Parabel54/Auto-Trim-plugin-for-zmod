@@ -3,11 +3,26 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.9.28] - 2026-12-31
 
-Nothing in the macros has changed since 3.9.26.
+One saved mesh per material, picked by itself, also in prints with several materials. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is. 3.9.27 was not published; its changes are in this version.
+
+### Added
+- One saved mesh per material. A mesh in `printer.cfg` named after the filament type (`ASA`, `PETG`) is used for prints with that material in `MESH=SHAPE`, `SAVED` and `AUTO`. To save one: `AUTO_TRIM_MESH_CALIBRATE BED=100 NAME=ASA EXTRUDER=250`. `material_mesh` (or `MATERIAL_MESH=` on the `AUTO_TRIM_PREPARE` line) set to `REQUIRED` stops a print that would use a saved mesh when its material has none, and `OFF` turns this off. `SAVED_MESH=` and `MESH=<name>` still win.
+- Prints with several materials use the saved mesh made for their bed temperature. **Set "Bed temperature type" to "By Highest Temp" in OrcaSlicer, so that the bed is heated for the hottest material, and save a mesh for each material.** Nothing has to be added to the start line, and no addon is needed.
+- `AUTO_TRIM_MESH_CALIBRATE` remembers the bed temperature of the mesh it saves (`mesh_bed_<name>` in `variables.cfg`). New setting `material_beds`: the usual bed temperature of each material, for meshes without a remembered one.
+- `probe_zero_every` (120 seconds): the load cell is zeroed again while probing. Its reading creeps while the bed is hot, so the later points of a long mesh read too high, and at 100 C the probe could end up triggering in the air. 0 turns it off. Not used with zMod's older Klipper on the AD5M.
+
+### Changed
+- If you already have a saved mesh named after a material, it is now used for that material instead of the one chosen with `AUTO_TRIM_SAVED_MESH` or `saved_profile`. Set `material_mesh` to `OFF` to keep the old choice.
+- `MESH=AUTO` uses the material's own saved mesh for prints of every size. Before, prints that need 16 points or fewer always got a KAMP mesh. Materials without their own mesh still go by size.
+- `MESH=AUTO` uses a saved `default` mesh when there is no saved `auto` mesh, instead of probing a new one.
+
+### Fixed
+- A soak or mesh calibration that stopped with an error (a probing error, for example) left the bed and nozzle heating. The heaters are now turned off and the console says so. During a print they are left as they are.
 
 ### Documentation
+- README: one mesh per material, prints with several materials, and how `MESH=AUTO` chooses now.
 - README: how each setting is written in `auto_trim.cfg` (`wipe_count` is the line `variable_wipe_count: 1` under `[gcode_macro AUTO_TRIM_PREPARE]`), which version added the newer settings and options, and that an older file has to be updated to get them. `RESTORE_TIP=` was missing from the start options, and two `AUTO_TRIM_SET` messages from the message tables. Corrected: a filament type cannot have a space in it (Klipper stops with `Malformed command`).
 - The notes at the top of `auto_trim.cfg` list every option of the `AUTO_TRIM_PREPARE` line. `WIPE_COUNT=`, `COOL_WIPE_STEP=`, `CLEAN=`, `WIPE=`, `RESTORE_TIP=`, `PURGE=` and `PURGE_MACRO=` were not in that list.
 - Tests: `tests/test_readme.py` checks every setting, default, option, command and stop message in the README against `auto_trim.cfg`, both ways.

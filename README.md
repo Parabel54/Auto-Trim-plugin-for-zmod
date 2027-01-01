@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.26 (2026-12-25). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). Printers running Forge-X or Kiln OS have their own editions: see [Forge-X edition](#forge-x-edition) and [Kiln OS edition](#kiln-os-edition).
+Version 3.9.28 (2026-12-31). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). Printers running Forge-X or Kiln OS have their own editions: see [Forge-X edition](#forge-x-edition) and [Kiln OS edition](#kiln-os-edition).
 
 This page describes the newest release. If a setting in it is not in your `auto_trim.cfg`, your file is older: type `AUTO_TRIM_STATUS` in the console to see its version, and see [What an older version is missing](#what-an-older-version-is-missing).
 
@@ -32,6 +32,8 @@ This page describes the newest release. If a setting in it is not in your `auto_
    - [AUTO](#auto)
    - [Which mesh to choose](#which-mesh-to-choose)
    - [Saving a mesh and choosing which one](#saving-a-mesh-and-choosing-which-one)
+   - [One mesh per material](#one-mesh-per-material)
+   - [Prints with several materials](#prints-with-several-materials)
    - [One mesh per bed temperature](#one-mesh-per-bed-temperature)
    - [Mesh checks](#mesh-checks)
    - [Optional bed check](#optional-bed-check)
@@ -255,7 +257,7 @@ Measured on an AD5X from a cold start, bed 55 C and nozzle 220 C:
 | Reheating and the last wipe | 1 minute |
 
 **To make it shorter:**
-- **Use a saved mesh for large prints.** Probing is the longest part. `MESH=AUTO` replaces a large KAMP mesh with a 5-point check, estimated at a minute and a half. It works best with [one mesh per bed temperature](#one-mesh-per-bed-temperature).
+- **Use a saved mesh for large prints.** Probing is the longest part. `MESH=AUTO` replaces a large KAMP mesh with a 5-point check, estimated at a minute and a half. It works best with [one mesh per material](#one-mesh-per-material).
 - **Leave `CHECK` off** (the default). A freshly probed mesh does not need checking again.
 - **`COOL_WIPE_STEP=0`** skips the wipes while the nozzle cools, for filaments that barely ooze.
 - **With the bed heat soak on,** the soak is usually the longest wait, and the nozzle clean runs during it.
@@ -352,11 +354,11 @@ The `MESH=` option on the `AUTO_TRIM_PREPARE` line decides how the bed is measur
 | none, or `MESH=KAMP` (default) | A fresh adaptive mesh of your print area, for every print (zMod KAMP) |
 | `MESH=FULL` | A fresh full-bed mesh, for every print |
 | `MESH=SAVED` | A saved full-bed mesh, checked at 5 points instead of probed |
-| `MESH=AUTO` | KAMP for small prints, the saved mesh for large ones |
+| `MESH=AUTO` | The saved mesh of the print's material. Without one: KAMP for small prints, the usual saved mesh for large ones, KAMP when nothing is saved. Needs no addon |
 | `MESH=SHAPE` | Like KAMP, but only the grid points near your parts are probed; the rest come from the saved mesh. Needs the optional [shape mesh addon](#shape-mesh-addon-optional) |
 | `MESH=<name>` | The saved mesh with that name, checked at 5 points, for example `MESH=pei` |
 
-`SAVED_MESH=<name>` next to it picks which saved mesh `AUTO`, `SAVED` and `SHAPE` use (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)).
+`AUTO`, `SAVED` and `SHAPE` use the saved mesh named after the filament type of the print when there is one (see [One mesh per material](#one-mesh-per-material)). `SAVED_MESH=<name>` next to `MESH=` picks another for that print.
 
 ### KAMP
 
@@ -381,27 +383,36 @@ To make a saved mesh, see [Saving a mesh and choosing which one](#saving-a-mesh-
 
 ### AUTO
 
-`MESH=AUTO` decides for each print:
-1. It works out how many points a KAMP mesh would probe: your print area, at the point spacing of the `probe_count` in your printer config.
-2. More than 16 points (`auto_kamp_points`) and a saved mesh exists: the saved mesh (or the one named by `SAVED_MESH=`), with its 5-point check. Without a saved mesh: KAMP.
-3. 16 points or fewer: KAMP.
+`MESH=AUTO` works without the shape mesh addon. It takes the first of these that applies:
+1. **The material has its own saved mesh** ([One mesh per material](#one-mesh-per-material)): that mesh, for every print size. In a print with several materials it is the mesh made for the bed temperature ([Prints with several materials](#prints-with-several-materials)).
+2. **The print is small:** a KAMP mesh would need 16 points or fewer (`auto_kamp_points`), at the point spacing of the `probe_count` in your printer config: KAMP.
+3. **There is a usual saved mesh:** the one chosen with `AUTO_TRIM_SAVED_MESH`, else `saved_profile` (`auto`), else `default`.
+4. **Nothing is saved:** KAMP.
 
-For example, with a 7 x 7 `probe_count` (points about 36 mm apart on an AD5X):
+A saved mesh is always checked at 5 points first, as with `MESH=SAVED`, and a fresh KAMP mesh is probed when it no longer matches the bed. `SAVED_MESH=<name>` on the line replaces the meshes in steps 1 and 3 for that print.
+
+Save your mesh as `auto` rather than `default`. zMod uses the name `default` for its own meshes and removes that mesh at the end of a print, so Auto Trim can only use it until then.
+
+For example, with a 7 x 7 `probe_count` (points about 36 mm apart on an AD5X) and saved meshes named `auto` and `ASA`:
 
 | Print | A KAMP mesh would need | `MESH=AUTO` uses |
 |---|---|---|
-| a 60 x 40 mm part | 3 x 3 = 9 points | KAMP |
-| a 150 x 150 mm part | 6 x 6 = 36 points | the saved mesh (5-point check) |
+| ASA, any size | | `ASA` (5-point check) |
+| PLA, a 60 x 40 mm part | 3 x 3 = 9 points | KAMP |
+| PLA, a 150 x 150 mm part | 6 x 6 = 36 points | `auto` (5-point check) |
 
 The console shows the choice:
 ```
-AUTO TRIM: preparing (0.4 mm nozzle, SAVED mesh (AUTO: KAMP would need 36 points), TRASH clean, print 220/60 C)
+AUTO TRIM: preparing (0.4 mm nozzle, SAVED mesh (AUTO: ASA has its own saved mesh), TRASH clean, print 250/100 C)
+AUTO TRIM: preparing (0.4 mm nozzle, SAVED mesh (AUTO: saved mesh for a bed at 100 C), TRASH clean, print 240/100 C)
+AUTO TRIM: preparing (0.4 mm nozzle, KAMP mesh (AUTO: KAMP would need 9 points), TRASH clean, print 220/60 C)
+AUTO TRIM: preparing (0.4 mm nozzle, KAMP mesh (AUTO: no saved mesh, so a new one is probed), TRASH clean, print 220/60 C)
 ```
 
 ### Which mesh to choose
 
 - **`KAMP`** is the most accurate for each print, because the mesh is always fresh. Large prints take longer to probe, especially at 1 mm/s.
-- **`AUTO`** is about as accurate for small prints and much faster for large ones, as long as the saved mesh was made in the same conditions: the same bed temperature, on a settled bed (`AUTO_TRIM_MESH_CALIBRATE` does both). If you print at several bed temperatures, save [one mesh for each](#one-mesh-per-bed-temperature). If the bed has changed, the 5-point check notices and a fresh KAMP mesh is probed anyway.
+- **`AUTO`** is about as accurate for small prints and much faster for large ones, as long as the saved mesh was made in the same conditions: the same bed temperature, on a settled bed (`AUTO_TRIM_MESH_CALIBRATE` does both). If you print several materials, save [one mesh for each](#one-mesh-per-material). If the bed has changed, the 5-point check notices and a fresh KAMP mesh is probed anyway.
 - **`SAVED`** always uses the saved mesh, whatever the print size.
 - **`SHAPE`** (with the [addon](#shape-mesh-addon-optional)) is as accurate as KAMP under your parts and faster for parts that fill their rectangle only partly: diagonal, curved or L-shaped parts, or several small parts far apart.
 - **`FULL`** measures the whole bed every print. Slower than KAMP and rarely needed: the first layer only touches the area KAMP measures.
@@ -420,13 +431,81 @@ Or by hand: heat the bed to your printing temperature and let it settle for seve
 
 Save a new mesh after changing plates or re-levelling the bed screws.
 
-**Which saved mesh is used:** `auto` by default. To use another one, for example one per build plate:
+**Which saved mesh is used:** the one named after the material of the print when there is one ([One mesh per material](#one-mesh-per-material)), else `auto`. To use another one instead of `auto`, for example one per build plate:
 ```
 AUTO_TRIM_SAVED_MESH NAME=pei
 ```
-The choice is kept across restarts, is the mesh `AUTO_TRIM_MESH_CALIBRATE` saves to, and is the mesh kept loaded while the printer is idle (see [zMod 1.7.8](#zmod-178-no-skip_leveling)). `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and lists the saved meshes; `AUTO_TRIM_SAVED_MESH RESET=1` goes back to `saved_profile` (set in `auto_trim.cfg`, `auto` by default). To use another mesh for one print only, name it on the start line, as in the next section.
+The choice is kept across restarts, is the mesh `AUTO_TRIM_MESH_CALIBRATE` saves to, and is the mesh kept loaded while the printer is idle (see [zMod 1.7.8](#zmod-178-no-skip_leveling)). `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and lists the saved meshes; `AUTO_TRIM_SAVED_MESH RESET=1` goes back to `saved_profile` (set in `auto_trim.cfg`, `auto` by default). To use another mesh for one print only, name it on the start line with `SAVED_MESH=`.
+
+### One mesh per material
+
+A bed heated to 100 C does not have the same shape as one at 60 C, so each material can have its own saved mesh. Name the mesh after the filament type in OrcaSlicer and Auto Trim picks it for every print with that material:
+```
+AUTO_TRIM_MESH_CALIBRATE BED=100 NAME=ASA EXTRUDER=250
+AUTO_TRIM_MESH_CALIBRATE BED=60 NAME=PLA
+```
+Run each one from a cold bed (below 40 C). `BED=` is the first-layer bed temperature you print that material at. `EXTRUDER=` is the print temperature of the filament that is loaded, for the nozzle clean (220 C without it).
+
+`MESH=SHAPE` is then the only mesh setting the start G-code needs, for every material:
+```
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=SHAPE
+```
+Without the [shape mesh addon](#shape-mesh-addon-optional), use `MESH=AUTO` instead. It picks the mesh by material in the same way. Remove `SAVED_MESH=` from the line if it is there.
+
+- **The name has to match the filament type**, the value `MATERIAL=` gets from OrcaSlicer (`PLA`, `PETG`, `ASA`, `PLA-CF`), not the name of the filament profile. Capitals do not matter, and `-` and `_` count as the same. A mesh called `asa_100` or `my ASA` is not matched.
+- It applies to prints that use a saved mesh: `MESH=SHAPE`, `MESH=SAVED` and `MESH=AUTO`. `KAMP` and `FULL` probe a new mesh every time.
+- It does not matter which mesh is loaded before the print.
+- `SAVED_MESH=<name>` or `MESH=<name>` on the `AUTO_TRIM_PREPARE` line still decides for that print. Leave both out to have the mesh picked by material.
+- Only meshes saved in `printer.cfg` count.
+
+`material_mesh` in `auto_trim.cfg` sets what happens when a material has no mesh of its own. `MATERIAL_MESH=` on the `AUTO_TRIM_PREPARE` line changes it for the files sliced with it:
+
+| `material_mesh` | The material has its own mesh | It has none |
+|---|---|---|
+| `AUTO` (default) | its mesh is used | the usual saved mesh is used (`AUTO_TRIM_SAVED_MESH`, else `saved_profile`) |
+| `REQUIRED` | its mesh is used | the print stops before probing, and the message gives the command that saves one. Small prints with `MESH=AUTO` go on, because they use a KAMP mesh |
+| `OFF` | not looked at | the usual saved mesh is used |
+
+The console shows the choice:
+```
+AUTO TRIM: saved mesh 'ASA' picked for ASA
+AUTO TRIM: saved mesh 'auto' (no saved mesh is named PETG)
+```
+
+### Prints with several materials
+
+The start line stays the same. OrcaSlicer heats the bed for the hottest material on the first layer, and Auto Trim uses the saved mesh made for that temperature, whichever material the print starts with.
+
+**In OrcaSlicer, set "Bed temperature type" to "By Highest Temp", and save a mesh for each material you print.**
+
+For example, with saved meshes named `PLA`, `PETG` and `ASA`:
+
+| Print | Bed | Mesh |
+|---|---|---|
+| PLA | 60 C | `PLA` |
+| PLA and PETG | 80 C | `PETG` |
+| PLA and ASA | 100 C | `ASA` |
+
+The console shows it when the mesh is not the one of the first material:
+```
+AUTO TRIM: saved mesh 'ASA' picked for the bed temperature of this print, 100 C (it starts with PLA, which needs less)
+```
+
+**When another mesh is used:** the bed is more than 5 C above the temperature the first material's own mesh was made at, and the other mesh was made closer to the bed temperature, within 15 C.
+
+- **Save the meshes with `AUTO_TRIM_MESH_CALIBRATE`.** From 3.9.28 it remembers the bed temperature of each mesh. For meshes saved before 3.9.28, or in zMod, Auto Trim goes by the usual bed temperature of the material (`material_beds` in `auto_trim.cfg`), and the bed has to be more than 10 C above it.
+- **The usual bed temperatures** are 50 C for TPU, 60 C for PLA and SILK, 80 C for PETG and PCTG, 100 C for ABS, ASA and HIPS, and 110 C for PC. Change them in `material_beds` if you print at others. PA and PET are set to 0, which means only a remembered temperature counts.
+- **Set the material of each IFS slot in zMod.** Up to 15 C above, another material's mesh is only used when that material is loaded, so a print with one material that is a little hotter than usual keeps its own mesh. When several meshes fit, one of a loaded material comes first, then the closest.
+- **Materials with nearly the same bed temperature,** for example PETG and ASA at 90 C, can only be told apart when both meshes have a remembered temperature. Otherwise the mesh of the material the print starts with is used.
+- **Materials that are not in `material_beds`** (PVA, for example) keep their own mesh until it is saved with `AUTO_TRIM_MESH_CALIBRATE`. Add the material to `material_beds` if your prints start with it.
+- **No saved mesh fits:** the print is treated like one whose material has no mesh. The usual saved mesh is used and the console shows the command that saves one for the hottest material. The first material's own mesh is kept when it is known to be closer to the bed temperature, or when there is no usual mesh. `MESH=AUTO` also goes by the print size and can probe a KAMP mesh.
+- **A hotter material that only starts on a higher layer does not count,** because OrcaSlicer does not heat the bed for it on the first layer.
+- Only meshes named after a material are picked this way. Other meshes, for example one per build plate, are used with `SAVED_MESH=` or `AUTO_TRIM_SAVED_MESH`.
+- The offset always goes by `MATERIAL=`, the filament the print starts with.
 
 ### One mesh per bed temperature
+
+Instead of one mesh per material, the start line can name the mesh by bed temperature. This is for meshes that are already named that way; with [one mesh per material](#one-mesh-per-material) it is not needed.
 
 The bed changes shape a little as it gets hotter, so a mesh saved at 60 C fits a print at 60 C best. If you print at several bed temperatures, save a mesh for each one and let the start G-code pick the right one.
 
@@ -679,10 +758,12 @@ Auto Trim stops the print before anything is printed, and the console says why. 
 | `MESH_TEST must be 0`, `PRINT_LEVELING must be 0` or `priming must be off` | A zMod setting is wrong | Run the command from [Installation step 3](#3-set-three-zmod-settings), then `RESTART` |
 | `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
 | `is not a filament type Auto Trim can use` | The filament type has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names (`CALIBRATION`, `SAVED_MESH`, or a name ending like `_N060`) | Give the filament profile a normal type in OrcaSlicer (PLA, PETG, TPU...) |
-| `CHECK must be`, `CLEAN must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
+| `CHECK must be`, `CLEAN must be`, `MATERIAL_MESH must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
 | `COOL_WIPE_STEP must be` or `wipe_count must be 1 to 10` | A wipe setting is out of range | Use 0 to 200 C, and 1 to 10 wipes |
 | `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
 | `MESH=SAVED needs a saved bed mesh named` | There is no saved mesh with that name | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
+| `no saved bed mesh named ... and material_mesh is REQUIRED` | The material has no mesh of its own (see [One mesh per material](#one-mesh-per-material)) | Save one with the command in the message, or set `material_mesh` to `AUTO` |
+| `no saved bed mesh fits a bed at ... C, and material_mesh is REQUIRED` | A print with several materials, and none of the saved meshes was made within 15 C of its bed temperature | Save one for the hottest material with the command in the message, or set `material_mesh` to `AUTO` |
 | `purge macro ... not found` or `wipe macro ... not found` | `PURGE_MACRO=` or `WIPE=` names a macro that does not exist | Check the name, or remove the option |
 | `CLEAN=TRASH needs the AD5X trash chute` | `CLEAN=TRASH` on a printer without the chute | Use `CLEAN=AUTO` or `CLEAN=ZMOD` |
 | `the rubber wipe needs the AD5X park coordinates` | zMod's chute positions could not be read | Update zMod, or use `CLEAN=ZMOD` |
@@ -727,11 +808,13 @@ Lines starting `!!` do not stop the print:
 - `no room for a purge line`: your parts, skirt and brim fill the bed and reach every stock edge line, or `purge_fallback` is `OFF`, or the AD5M has no edge lines. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 - `saved mesh is now '...', but printer.cfg has no mesh with that name yet`: after `AUTO_TRIM_SAVED_MESH NAME=`. Save a mesh under that name.
 - `the bed did not settle within the soak calibration, so no mesh was saved`: from `AUTO_TRIM_MESH_CALIBRATE`. The saved mesh is unchanged; check the plate and try again.
+- `stopped with an error (see above) and saved nothing. Heaters off`: a soak or mesh calibration failed, for example on a probing error, and Auto Trim turned the heaters off. The error itself is further up the console. If a print is running, the heaters are left as they are.
 - `bed soak calibration stopped because a print is running`: a print was started during a soak calibration. Nothing was saved; run the calibration again from a cold bed.
 
 ### Information lines
 
 - `the mesh ... is smaller than the part outlines`: the part is wider higher up than on its first layer (see [Mesh checks](#mesh-checks)). The print continues.
+- `saved mesh 'ASA' picked for ASA`, `picked for the bed temperature of this print` or `no saved mesh is named PETG`: which saved mesh the print uses, and why (see [One mesh per material](#one-mesh-per-material) and [Prints with several materials](#prints-with-several-materials)).
 - `printer.cfg has no saved mesh named '80'`: the start line asks for a saved mesh that does not exist, so the print uses a KAMP mesh. Save one with the command shown, or check the spelling of `MESH=` or `SAVED_MESH=` (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)).
 - `the slicer does not report layer numbers`: add the Layer change G-code (see [Installation step 5](#5-set-up-orcaslicer)).
 - `no labelled objects: zMod sized the mesh from the first-layer area it found in the file`: zMod 1.7.5 or newer handled the missing labels.
@@ -781,10 +864,11 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `MESH=KAMP` | A fresh adaptive mesh of the print area (the default) |
 | `MESH=FULL` | A fresh full-bed mesh. Slower |
 | `MESH=SAVED` | The saved mesh, checked at 5 points |
-| `MESH=AUTO` | KAMP for small prints, the saved mesh for large ones |
+| `MESH=AUTO` | The saved mesh of the print's material. Without one: KAMP for small prints, the usual saved mesh for large ones (see [AUTO](#auto)) |
 | `MESH=SHAPE` | Probe only the grid points near your parts (needs the [shape mesh addon](#shape-mesh-addon-optional)) |
 | `MESH=<name>` | The saved mesh with that name, checked at 5 points. Short for `MESH=SAVED SAVED_MESH=<name>` |
-| `SAVED_MESH=<name>` | Which saved mesh `MESH=AUTO`, `SAVED` and `SHAPE` use for this print. For one mesh per bed temperature, in OrcaSlicer: `[bed_temperature_initial_layer_single]` (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)) |
+| `MATERIAL_MESH=OFF`, `AUTO` or `REQUIRED` | Whether the saved mesh named after the material is used (default `material_mesh`, see [One mesh per material](#one-mesh-per-material)). 3.9.28 or newer |
+| `SAVED_MESH=<name>` | Which saved mesh `MESH=AUTO`, `SAVED` and `SHAPE` use for this print, instead of the one named after the material. For one mesh per bed temperature, in OrcaSlicer: `[bed_temperature_initial_layer_single]` (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)) |
 | `SOAK=AUTO`, `SOAK=300`, `SOAK=OFF` | Bed heat soak: as long as the bed needs, a fixed time, or none |
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift. An estimated minute and a half longer at the default `probe_speed` |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
@@ -798,7 +882,7 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `PURGE=0` | No purge line |
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
 
-Example: soak as long as the bed needs, then use the saved mesh for large prints:
+Example: soak as long as the bed needs, then use the saved mesh of the material:
 ```
 AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
 ```
@@ -835,7 +919,9 @@ In `AUTO_TRIM_PREPARE`:
 | Setting | Default | What it does |
 |---|---|---|
 | `mesh` | `KAMP` | `KAMP`, `FULL`, `SAVED`, `AUTO`, `SHAPE` or the name of a saved mesh |
-| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE`, unless `AUTO_TRIM_SAVED_MESH NAME=` picked another, or `SAVED_MESH=` does for one print |
+| `saved_profile` | `auto` | The saved mesh used by `SAVED`, `AUTO` and `SHAPE` for materials without a mesh of their own, unless `AUTO_TRIM_SAVED_MESH NAME=` picked another, or `SAVED_MESH=` does for one print |
+| `material_mesh` | `AUTO` | Use the saved mesh named after the material. `REQUIRED` stops a print that would use a saved mesh when its material has none, `OFF` never picks by material (see [One mesh per material](#one-mesh-per-material)) |
+| `material_beds` | see [Prints with several materials](#prints-with-several-materials) | The usual bed temperature of each material, for meshes without a remembered one |
 | `keep_saved_mesh` | `True` | Keep the saved mesh loaded while the printer is idle, so zMod 1.7.8's `START_PRINT` does not build its own mesh. Loads only a mesh that matches `printer.cfg`, and only when no mesh is loaded |
 | `saved_max_spread` | 0.15 mm | Saved mesh: probe a fresh KAMP mesh if the 5 points disagree by more than this |
 | `auto_kamp_points` | 16 | `AUTO`: the largest KAMP mesh, in points, before the saved mesh is used |
@@ -843,6 +929,7 @@ In `AUTO_TRIM_PREPARE`:
 | `max_mesh_range` | 0.6 mm | Stop if the mesh varies by more than this |
 | `mesh_coverage` | `WARN` | A mesh probed for this print that is smaller than the part outlines: `WARN` and print on, or `STOP` |
 | `probe_speed` | 1 mm/s | Probe speed for every bed mesh and Auto Trim's probes. 0 = Klipper's own speed |
+| `probe_zero_every` | 120 s | While probing, zero the load cell again at the next new point once this much time has passed, about 2 s each time. The reading creeps while the bed is hot, so the later points of a long mesh would read too high. 0 = off. Not used with zMod's older Klipper on the AD5M |
 | `soak` | `OFF` | Bed heat soak: `OFF`, `AUTO` or a number of seconds |
 | `soak_per_degree` / `soak_max` | 3 s / 600 s | `SOAK=AUTO` without a calibration: seconds per degree risen, and the most |
 | `soak_cal_max` | 2700 s | `SOAK=AUTO` with a calibration: the longest soak taken from it |
@@ -870,7 +957,7 @@ In `AUTO_TRIM_PREPARE`:
 Notes:
 - Values are stored in zMod's existing `[save_variables]` section. Do not add a second one.
 - `LOAD_ZOFFSET` in zMod can be on or off. Auto Trim sets the offset itself on every print, and never uses zMod's saved offset.
-- On multi-colour AD5X prints, the adjustment follows the filament in the first slot used, since that one prints the first layer.
+- On multi-colour AD5X prints, the adjustment follows the filament in the first slot used. The saved mesh follows the bed temperature (see [Prints with several materials](#prints-with-several-materials)).
 - Filament names come from the OrcaSlicer filament type, lowercased, with `-` turned into `_` (`PLA-CF` is stored as `pla_cf`). Use letters, digits, `-`, `_` and `+` only: with a space in the type, Klipper cannot read the start line and stops with `Malformed command`.
 
 ## zMod versions
@@ -920,7 +1007,7 @@ Example: a side panel running from one corner of an AD5X bed to the other covers
 `MESH=SHAPE`:
 1. Reads your parts' outlines from the print file (Orca writes them when **Label objects** is on).
 2. Lays out the same grid KAMP would, then probes only the points under or near the parts: within one grid spacing, so the mesh is anchored right up to the parts' edges. For the side panel: **48 of the 81 points**.
-3. Fills the other points from your saved full-bed mesh (made by `AUTO_TRIM_MESH_CALIBRATE`; `SAVED_MESH=` picks another for one print), first aligned to the fresh points: the saved mesh is shifted and tilted to match them, so it fits the bed as it is today.
+3. Fills the other points from your saved full-bed mesh (made by `AUTO_TRIM_MESH_CALIBRATE`; the one [named after the material](#one-mesh-per-material) when there is one, and `SAVED_MESH=` picks another for one print), first aligned to the fresh points: the saved mesh is shifted and tilted to match them, so it fits the bed as it is today.
 4. Hands Klipper the complete 9 x 9 mesh.
 
 Under the parts the mesh comes from fresh probing; nothing is printed at the filled points. With a saved mesh denser than the probe grid (see [Dense base mesh](#dense-base-mesh)), the final mesh is built on that mesh's grid instead, so it carries the plate's finer hills and valleys, aligned to today's probes. In testing with Klipper's own mesh code, the side panel's mesh was as accurate under the part as probing all 81 points (largest error 0.005 mm against 0.006 mm), with 40% fewer touches.
@@ -995,6 +1082,7 @@ New releases are published automatically: when the version in `auto_trim.cfg` ch
 
 | Added in | Settings, options and commands |
 |---|---|
+| 3.9.28 | `material_mesh`, `material_beds`, `probe_zero_every`, and `MATERIAL_MESH=` on the start line |
 | 3.9.26 | `SAVED_MESH=<name>` and `MESH=<name>` on the start line, `NAME=` for `AUTO_TRIM_MESH_CALIBRATE` |
 | 3.9.25 | `NOZZLE=` on the start line and for `AUTO_TRIM_SET` |
 | 3.9.23 | `FIRST_LAYER_MIN=` and `FIRST_LAYER_MAX=` on the start line, `footprint_clearance` |
@@ -1035,7 +1123,7 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history; each release's notes come from here |
-| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, a saved mesh chosen by name, the fixes from the 3.9.25 audit, and this README against `auto_trim.cfg` (every setting, default, option and command). Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, a saved mesh chosen by name, by material or by bed temperature, the fixes from the 3.9.25 audit, and this README against `auto_trim.cfg` (every setting, default, option and command). Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
 | `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
 | `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |
