@@ -3,6 +3,27 @@
 All notable changes to Auto Trim for Kiln OS are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2027-01-01
+
+One saved mesh per material, picked by itself, in line with Auto Trim for zMod 3.9.28. Checked against Kiln OS 1.3.1 (plugin API 1.31). To update: `UPDATE_PLUGIN NAME=auto_trim`, or replace the plugin folder and `RESTART`. The G-code in the slicer and everything learned stay as they are.
+
+### Added
+- One saved mesh per material, in Kiln's Z modes `none` and `stock`. A saved mesh named after the filament type (`ASA`, `PETG`) is used for prints with that material instead of `default`. To save one: `KILN_BED_MESH PROFILE=ASA BED_TEMP=100` (Kiln OS 1.3.1), or `BED_MESH_CALIBRATE PROFILE=ASA` on a hot bed and `SAVE_CONFIG`. `MESH=<name>` still wins. A mesh more than 0.3 mm away from the `default` one is not used, and the console says so.
+- Prints with several materials use the saved mesh that fits their bed temperature. **Set "Bed temperature type" to "By Highest Temp" in OrcaSlicer, so that the bed is heated for the hottest material, and save a mesh for each material.** Nothing has to be added to the start line.
+- New settings `material_mesh` (`AUTO`, `REQUIRED` or `OFF`, also as `MATERIAL_MESH=` on the `AUTO_TRIM` line) and `material_beds` (the usual bed temperature of each material).
+
+### Changed
+- If you print in Z mode `none` or `stock` and already have a saved mesh named after a material, it is now used for that material. Check the first layer of the first print on it, or set `material_mesh` to `OFF` to stay on `default`.
+
+### Not in this edition
+- The other changes of zMod 3.9.28, zeroing the load cell while probing and turning the heaters off when a calibration fails, belong to parts that this edition leaves to Kiln OS.
+
+### Documentation
+- README: one mesh per material and prints with several materials. The comparison with Kiln OS was checked again for 1.3.1.
+
+### Tests
+- `tests/test_material_mesh.py`, and whole prints that change material from one to the next. The whole prints were also run with the Z offset macros of Kiln OS 1.3.1.
+
 ## [2.1.0] - 2026-12-29
 
 Auto Trim now follows a Z offset you set in Kiln, and can print on a saved mesh you name. Both come from a user's report. To update: `UPDATE_PLUGIN NAME=auto_trim`, or replace the plugin folder and `RESTART`. The G-code in the slicer and everything learned stay as they are.

@@ -2,6 +2,7 @@
 # (klipper/ad5x/**/*.cfg, klipper/common/*.cfg), and the command names its Klipper modules use (quoted names
 # with an underscore in klipper/ad5x/extras/*.py and klipper/common/extras/*.py). Made from
 # https://github.com/kilnos-labs/kiln-os at v1.3.0 (commit 7277b8a, 2026-12-20), plugin API 1.28.
+# All of them are still there in v1.3.1 (2027-01-01), plugin API 1.31.
 ACCELEROMETER_QUERY
 AD5X_SETUP
 AUTO_FULL_BED_LEVEL

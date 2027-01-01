@@ -17,7 +17,7 @@ VERSION = json.loads((ROOT / 'plugin.json').read_text(encoding='utf-8'))['versio
 
 # what a macro keeps for itself during a print; every other variable is a setting
 STATE = {'AUTO_TRIM': {'version', 'material', 'nozzle', 'nozzle_key', 'expected', 'applied', 'first_run', 'ready',
-                       'learned', 'learned_offset', 'mesh', 'seen_low', 'high_count', 'layer_notice'},
+                       'learned', 'learned_offset', 'mesh', 'seen_low', 'high_count', 'filament', 'mesh_rule', 'layer_notice'},
          '_AUTO_TRIM_FORCE': {'zero', 'started', 'n', 'nz', 'total', 'hi', 'steps', 'nudged', 'zmin'}}
 
 
@@ -153,7 +153,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(layer, ['SET_PRINT_STATS_INFO'])
         self.assertEqual(end, ['AUTO_TRIM_LEARN', 'PRINT_END'])
         line = blocks[0].splitlines()[0]
-        self.assertEqual(set(re.findall(r'\b([A-Z_]+)=', line)), options('AUTO_TRIM') - {'MESH'})        # optional
+        self.assertEqual(set(re.findall(r'\b([A-Z_]+)=', line)), options('AUTO_TRIM') - {'MESH', 'MATERIAL_MESH'})        # optional
         self.assertIn('#   ' + line, CFG)       # the same line as at the top of plugin.cfg
 
 

@@ -67,6 +67,7 @@ def state_for(variables=None, nozzle=0.4, overrides=None, mesh_done=-1.0, weight
                   'profiles': {'default': {'points': ((-2.0, -2.1), (-2.1, -2.2))},
                                'PETG_70': {'points': [[-2.1, -2.2], [-2.2, -2.3], [-2.3, -2.4]]},
                                'old': {'points': [[-1.4, -1.5], [-1.5, -1.6]]}}},
+        heater_bed={'temperature': 60.0, 'target': 60.0},
         exclude_object={'objects': [{'name': 'p', 'polygon': [[85, 85], [135, 85], [135, 135], [85, 135]]}]},
         ad5x_weight=weight if weight is not None else {'monitor': False, 'raw': 1000.0, 'counts_per_gram': 56})
     return state
@@ -119,6 +120,7 @@ class CommandsExistTests(unittest.TestCase):
         state = state_for({'auto_trim_calibration': 0.02}, mesh_done=10.0,
                           overrides={'AUTO_TRIM': {'material': 'pla', 'expected': 0.02}})
         for name, params in (('AUTO_TRIM', {'MATERIAL': 'PETG'}), ('AUTO_TRIM_FIRST_LAYER', {}),
+                             ('_AUTO_TRIM_MATERIAL_MESH', {}),
                              ('_AUTO_TRIM_MESH_CHECK', {}), ('_AUTO_TRIM_WATCH_STEP', {}), ('AUTO_TRIM_LEARN', {}),
                              ('_AUTO_TRIM_LEARN_NOW', {}), ('_AUTO_TRIM_RESTORE_KILN', {'IDLE': '1'}),
                              ('_AUTO_TRIM_FORCE_BEGIN', {}), ('_AUTO_TRIM_FORCE_END', {}), ('AUTO_TRIM_STATUS', {}),

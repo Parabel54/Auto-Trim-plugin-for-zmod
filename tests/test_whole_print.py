@@ -1,7 +1,7 @@
 """Auto Trim for Kiln OS: whole prints, played through the plugin's macros.
 
 A small stand-in for the printer runs the G-code each macro produces: nested macros, saved variables, macro
-variables, delayed G-code and the live Z offset. Kiln's own part follows Kiln OS v1.3.0 (klipper/ad5x/ad5x.cfg):
+variables, delayed G-code and the live Z offset. Kiln's own part follows Kiln OS v1.3.1 (klipper/ad5x/ad5x.cfg):
 PRINT_START applies the saved zoffset (plus the centre drift of Z mode auto), a babystep during a print moves
 the live and the saved offset by the step, and PRINT_END and CANCEL_PRINT put the live offset back to the saved
 one. With KILN_OS=<a clone of the kiln-os repository> in the environment, Kiln's own offset macros are run
@@ -40,6 +40,7 @@ class Printer:
         self.live, self.state, self.layer, self.z = 0.0, 'standby', None, 0.2
         self.own = {n: dict(v) for n, (_, v) in list(MACROS.items()) + list(KILN_MACROS.items())}
         self.timers, self.console, self.mesh, self.meshed = {}, [], [[0.0, 0.1], [0.1, 0.2]], -1.0
+        self.bed, self.meshes = 60.0, {}
 
     def status(self):
         s = state_for(self.saved, printing=self.state, mesh_done=self.meshed, mode=self.mode)
@@ -47,6 +48,8 @@ class Printer:
         s['gcode_move'] = {'homing_origin': {'z': self.live}, 'gcode_position': {'z': self.z}}
         s['print_stats']['info'] = {'current_layer': self.layer}
         s['bed_mesh']['probed_matrix'] = self.mesh
+        s['bed_mesh']['profiles'].update(self.meshes)
+        s['heater_bed'] = {'temperature': self.bed, 'target': self.bed}
         s.pop('ad5x_weight')
         return s
 
@@ -402,6 +405,25 @@ class SavedMesh(unittest.TestCase):
         p.start('PETG')
         self.assertEqual(p.loaded, 'default')
         self.assertEqual(p.own['AUTO_TRIM']['mesh'], '')
+
+    def test_each_print_on_the_mesh_of_its_material(self):
+        p = Printer({'auto_trim_calibration': 0.02, 'auto_trim_calibration_first': 0, 'zoffset': {'z': 0.02}}, mode='none')
+        p.meshes = {n: {'points': [[-2.0, -2.1], [-2.1, -2.2]]} for n in ('PLA', 'ASA')}
+        # the same start line each time; the last two start with PLA and heat the bed for ASA and for PETG
+        for material, bed, mesh in (('PLA', 60, 'PLA'), ('ASA', 100, 'ASA'), ('PLA', 60, 'PLA'), ('PETG', 70, 'default'),
+                                    ('PLA', 100, 'ASA'), ('PLA', 80, 'default')):
+            p.bed = float(bed)
+            p.start(material)
+            self.assertEqual(p.loaded, mesh, (material, bed))
+            p.reach_layer(3)
+            p.finish()
+        self.assertAlmostEqual(p.saved['auto_trim_calibration'], 0.02)
+
+    def test_a_new_mesh_is_kept(self):
+        p = Printer({'auto_trim_calibration': 0.02, 'zoffset': {'z': 0.02}}, mode='mesh')
+        p.meshes, p.meshed = {'PLA': {'points': [[-2.0, -2.1], [-2.1, -2.2]]}}, 12.0
+        p.start('PLA')
+        self.assertEqual(p.loaded, 'default')
 
 
 class EndedEarly(unittest.TestCase):
