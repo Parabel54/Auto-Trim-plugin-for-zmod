@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5M and AD5M Pro printers running Forge-X.
 
-Forge-X edition, version 1.7.0 (2026-12-25). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch, and for an AD5X running Kiln OS the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch.
+Forge-X edition, version 1.8.0 (2027-01-01). In line with Auto Trim for zMod 3.9.28. Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch, and for an AD5X running Kiln OS the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch.
 
 This page describes the newest version of this edition. If a setting in it is not in your `auto_trim.cfg`, your file is older: type `AUTO_TRIM_STATUS` in the console to see its version, and see [What an older version is missing](#what-an-older-version-is-missing). Settings that only the zMod edition has are listed in [What is different from the zMod edition](#what-is-different-from-the-zmod-edition).
 
@@ -31,6 +31,8 @@ This page describes the newest version of this edition. If a setting in it is no
    - [AUTO](#auto)
    - [Which mesh to choose](#which-mesh-to-choose)
    - [Saving a mesh and choosing which one](#saving-a-mesh-and-choosing-which-one)
+   - [One mesh per material](#one-mesh-per-material)
+   - [Prints with several materials](#prints-with-several-materials)
    - [One mesh per bed temperature](#one-mesh-per-bed-temperature)
    - [Mesh checks](#mesh-checks)
    - [Optional bed check](#optional-bed-check)
@@ -88,7 +90,7 @@ Example: a PLA first layer looks slightly high, and you lower the nozzle by 0.02
 
 Not for zMod or Kiln OS: use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) or the [Kiln OS edition](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) instead.
 
-**Status:** beta, and already in use on printers running Forge-X. Every version is also checked by tests that render every macro with Klipper's template engine against the Forge-X 1.4.2 and 1.4.1 commands, and that play whole prints through the learning (see [Repository files](#repository-files)). The newest changes, the fixes in 1.6.1 and the saved mesh by name in 1.7.0, are from 2026-12-25 and have only been through those tests so far. Watch the console on your first few prints, and please report anything unexpected (see [Reporting problems](#reporting-problems)).
+**Status:** beta, and already in use on printers running Forge-X. Every version is also checked by tests that render every macro with Klipper's template engine against the Forge-X 1.4.2 and 1.4.1 commands, and that play whole prints through the learning (see [Repository files](#repository-files)). The newest changes have only been through those tests so far: the fixes in 1.6.1, the saved mesh by name in 1.7.0 and the saved mesh per material in 1.8.0. Watch the console on your first few prints, and please report anything unexpected (see [Reporting problems](#reporting-problems)).
 
 ## Installation
 
@@ -162,7 +164,7 @@ Keep the `START_PRINT` and `END_PRINT` lines exactly as they are: Forge-X relies
 
 **Other OrcaSlicer settings:**
 - **Label objects:** turn it on (Process > Others > Label objects). Without it the printer cannot tell where your model is, so it cannot map just that area or place the purge line.
-- **Filament type:** check that every filament profile has the right type (PLA, PETG, TPU...). That is how Auto Trim picks the adjustment. Use letters, digits, `-`, `_` and `+` only, and no spaces.
+- **Filament type:** check that every filament profile has the right type (PLA, PETG, TPU...). That is how Auto Trim picks the adjustment and the saved mesh. Use letters, digits, `-`, `_` and `+` only, and no spaces.
 - **Old offset lines:** if the Filament start G-code of any filament profile contains `SET_GCODE_OFFSET`, delete those lines. They would override Auto Trim.
 
 ### 6. Re-slice
@@ -313,8 +315,10 @@ The `MESH=` option on the `AUTO_TRIM_PREPARE` line decides how the bed is measur
 | none, or `MESH=KAMP` (default) | A fresh adaptive mesh of your print area, for every print (Forge-X KAMP) |
 | `MESH=FULL` | A fresh full-bed mesh, for every print |
 | `MESH=SAVED` | A saved full-bed mesh, checked at 5 points instead of probed |
-| `MESH=AUTO` | KAMP for small prints, the saved mesh for large ones |
-| `MESH=<name>` | The saved mesh with that name, checked at 5 points (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)) |
+| `MESH=AUTO` | The saved mesh of the print's material. Without one: KAMP for small prints, the usual saved mesh for large ones, KAMP when nothing is saved |
+| `MESH=<name>` | The saved mesh with that name, checked at 5 points, for example `MESH=pei` |
+
+`AUTO` and `SAVED` use the saved mesh named after the filament type of the print when there is one (see [One mesh per material](#one-mesh-per-material)). `SAVED_MESH=<name>` next to `MESH=` picks another for that print.
 
 ### KAMP
 
@@ -335,22 +339,38 @@ The saved mesh is never used blindly. A fresh KAMP mesh is probed instead, still
 - the whole bed has moved by more than `max_drift` (0.3 mm): usually a different plate, or
 - the saved mesh was replaced in this session (for example by a Forge-X full bed leveling, which saves as `auto` too).
 
+To make a saved mesh, see [Saving a mesh and choosing which one](#saving-a-mesh-and-choosing-which-one).
+
 ### AUTO
 
-`MESH=AUTO` decides for each print:
-1. It works out how many points a KAMP mesh would probe: your print area, at the point spacing of the `probe_count` in your printer config.
-2. More than 16 points (`auto_kamp_points`) and a saved mesh exists: the saved mesh, with its 5-point check. Without a saved mesh: KAMP.
-3. 16 points or fewer: KAMP.
+`MESH=AUTO` takes the first of these that applies:
+1. **The material has its own saved mesh** ([One mesh per material](#one-mesh-per-material)): that mesh, for every print size. In a print with several materials it is the mesh made for the bed temperature ([Prints with several materials](#prints-with-several-materials)).
+2. **The print is small:** a KAMP mesh would need 16 points or fewer (`auto_kamp_points`), at the point spacing of the `probe_count` in your printer config: KAMP.
+3. **There is a usual saved mesh:** the one chosen with `AUTO_TRIM_SAVED_MESH`, else `saved_profile` (`auto`), else `default`.
+4. **Nothing is saved:** KAMP.
+
+A saved mesh is always checked at 5 points first, as with `MESH=SAVED`, and a fresh KAMP mesh is probed when it no longer matches the bed. `SAVED_MESH=<name>` on the line replaces the meshes in steps 1 and 3 for that print.
+
+For example, with the default 5 x 5 `probe_count` and saved meshes named `auto` and `ASA`:
+
+| Print | A KAMP mesh would need | `MESH=AUTO` uses |
+|---|---|---|
+| ASA, any size | | `ASA` (5-point check) |
+| PLA, a 60 x 40 mm part | 3 x 3 = 9 points | KAMP |
+| PLA, a 180 x 180 mm part | 5 x 5 = 25 points | `auto` (5-point check) |
 
 The console shows the choice:
 ```
-AUTO TRIM: preparing (SAVED mesh (AUTO: KAMP would need 25 points), print 220/60 C)
+AUTO TRIM: preparing (0.4 mm nozzle, SAVED mesh (AUTO: ASA has its own saved mesh), print 250/100 C)
+AUTO TRIM: preparing (0.4 mm nozzle, SAVED mesh (AUTO: saved mesh for a bed at 100 C), print 240/100 C)
+AUTO TRIM: preparing (0.4 mm nozzle, KAMP mesh (AUTO: KAMP would need 9 points), print 220/60 C)
+AUTO TRIM: preparing (0.4 mm nozzle, KAMP mesh (AUTO: no saved mesh, so a new one is probed), print 220/60 C)
 ```
 
 ### Which mesh to choose
 
 - **`KAMP`** is the most accurate for each print, because the mesh is always fresh. Large prints take longer to probe.
-- **`AUTO`** is about as accurate for small prints and faster for large ones, as long as the saved mesh was made in the same conditions: the same bed temperature, on a settled bed (`AUTO_TRIM_MESH_CALIBRATE` does both). If the bed has changed, the 5-point check notices and a fresh KAMP mesh is probed anyway.
+- **`AUTO`** is about as accurate for small prints and faster for large ones, as long as the saved mesh was made in the same conditions: the same bed temperature, on a settled bed (`AUTO_TRIM_MESH_CALIBRATE` does both). If you print several materials, save [one mesh for each](#one-mesh-per-material). If the bed has changed, the 5-point check notices and a fresh KAMP mesh is probed anyway.
 - **`SAVED`** always uses the saved mesh, whatever the print size.
 - **`FULL`** measures the whole bed every print. Slower than KAMP and rarely needed: the first layer only touches the area KAMP measures.
 
@@ -362,19 +382,87 @@ Running a full mesh and KAMP together does not help: KAMP does not refine a full
 ```
 AUTO_TRIM_MESH_CALIBRATE BED=60
 ```
-Use the bed temperature you print at. This runs Forge-X's nozzle clean, measures how long your bed takes to settle (see [Bed heat soak](#bed-heat-soak)), then probes a full mesh once the bed has settled, saves it and keeps it with `SAVE_CONFIG` (Klipper restarts). `NAME=` saves it under another name. If the bed never settles, no mesh is saved and your existing one is kept. `EXTRUDER=` is the temperature for the nozzle clean (220 C by default).
+Use the bed temperature you print at. This runs Forge-X's nozzle clean, measures how long your bed takes to settle (see [Bed heat soak](#bed-heat-soak)), then probes a full mesh once the bed has settled, saves it and keeps it with `SAVE_CONFIG` (Klipper restarts). `NAME=` saves it under another name. `EXTRUDER=` is the nozzle temperature for the clean, 220 C unless you give one: raise it when a filament that prints hotter is loaded. If the bed never settles, no mesh is saved and your existing one is kept.
 
 Or by hand: heat the bed to your printing temperature and let it settle for several minutes, run `AUTO_FULL_BED_LEVEL` (saved as `auto`), then `SAVE_CONFIG`.
 
 Save a new mesh after changing plates or re-levelling the bed screws.
 
-**Which saved mesh is used:** `auto` by default. To use another one, for example one per build plate:
+**Which saved mesh is used:** the one named after the material of the print when there is one ([One mesh per material](#one-mesh-per-material)), else `auto`. To use another one instead of `auto`, for example one per build plate:
 ```
 AUTO_TRIM_SAVED_MESH NAME=pei
 ```
-The choice is kept across restarts and is the mesh `AUTO_TRIM_MESH_CALIBRATE` saves to. `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and lists the saved meshes; `AUTO_TRIM_SAVED_MESH RESET=1` goes back to `saved_profile` (set in `auto_trim.cfg`, `auto` by default). To use another mesh for one print only, name it on the start line, as in the next section.
+The choice is kept across restarts and is the mesh `AUTO_TRIM_MESH_CALIBRATE` saves to. `AUTO_TRIM_SAVED_MESH` on its own shows which one is in use and lists the saved meshes; `AUTO_TRIM_SAVED_MESH RESET=1` goes back to `saved_profile` (set in `auto_trim.cfg`, `auto` by default). To use another mesh for one print only, name it on the start line with `SAVED_MESH=`.
+
+### One mesh per material
+
+A bed heated to 100 C does not have the same shape as one at 60 C, so each material can have its own saved mesh. Name the mesh after the filament type in OrcaSlicer and Auto Trim picks it for every print with that material:
+```
+AUTO_TRIM_MESH_CALIBRATE BED=100 NAME=ASA EXTRUDER=250
+AUTO_TRIM_MESH_CALIBRATE BED=60 NAME=PLA
+```
+Run each one from a cold bed (below 40 C). `BED=` is the first-layer bed temperature you print that material at. `EXTRUDER=` is the print temperature of the filament that is loaded, for the nozzle clean (220 C without it).
+
+`MESH=AUTO` is then the only mesh setting the start G-code needs, for every material:
+```
+AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
+```
+Remove `SAVED_MESH=` from the line if it is there.
+
+- **The name has to match the filament type**, the value `MATERIAL=` gets from OrcaSlicer (`PLA`, `PETG`, `ASA`, `PLA-CF`), not the name of the filament profile. Capitals do not matter, and `-` and `_` count as the same. A mesh called `asa_100` or `PLA_profile` is not matched (for those, see [One mesh per bed temperature](#one-mesh-per-bed-temperature)).
+- It applies to prints that use a saved mesh: `MESH=SAVED` and `MESH=AUTO`. `KAMP` and `FULL` probe a new mesh every time.
+- It does not matter which mesh is loaded before the print.
+- `SAVED_MESH=<name>` or `MESH=<name>` on the `AUTO_TRIM_PREPARE` line still decides for that print. Leave both out to have the mesh picked by material.
+- Only meshes saved in `printer.cfg` count.
+
+`material_mesh` in `auto_trim.cfg` sets what happens when a material has no mesh of its own. `MATERIAL_MESH=` on the `AUTO_TRIM_PREPARE` line changes it for the files sliced with it:
+
+| `material_mesh` | The material has its own mesh | It has none |
+|---|---|---|
+| `AUTO` (default) | its mesh is used | the usual saved mesh is used (`AUTO_TRIM_SAVED_MESH`, else `saved_profile`) |
+| `REQUIRED` | its mesh is used | the print stops before probing, and the message gives the command that saves one. Small prints with `MESH=AUTO` go on, because they use a KAMP mesh |
+| `OFF` | not looked at | the usual saved mesh is used |
+
+The console shows the choice:
+```
+AUTO TRIM: saved mesh 'ASA' picked for ASA
+AUTO TRIM: saved mesh 'auto' (no saved mesh is named PETG)
+```
+
+### Prints with several materials
+
+This is for prints where you change the filament by hand on the way. The start line stays the same. OrcaSlicer heats the bed for the hottest material on the first layer, and Auto Trim uses the saved mesh made for that temperature, whichever material the print starts with.
+
+**In OrcaSlicer, set "Bed temperature type" to "By Highest Temp", and save a mesh for each material you print.**
+
+For example, with saved meshes named `PLA`, `PETG` and `ASA`:
+
+| Print | Bed | Mesh |
+|---|---|---|
+| PLA | 60 C | `PLA` |
+| PLA and PETG | 80 C | `PETG` |
+| PLA and ASA | 100 C | `ASA` |
+
+The console shows it when the mesh is not the one of the first material:
+```
+AUTO TRIM: saved mesh 'ASA' picked for the bed temperature of this print, 100 C (it starts with PLA, which needs less)
+```
+
+**When another mesh is used:** the bed is more than 5 C above the temperature the first material's own mesh was made at, and the other mesh was made closer to the bed temperature, within 15 C.
+
+- **Save the meshes with `AUTO_TRIM_MESH_CALIBRATE`, at the bed temperature you print at.** From 1.8.0 it remembers the bed temperature of each mesh. For meshes saved before 1.8.0, or with Forge-X's own commands, Auto Trim goes by the usual bed temperature of the material (`material_beds` in `auto_trim.cfg`), and the bed has to be more than 10 C above it.
+- **The usual bed temperatures** are 50 C for TPU, 60 C for PLA and SILK, 80 C for PETG and PCTG, 100 C for ABS, ASA and HIPS, and 110 C for PC. Change them in `material_beds` if you print at others. PA and PET are set to 0, which means only a remembered temperature counts.
+- **Auto Trim goes by the bed temperature alone.** It cannot see which filaments you will load, so a print with one material on a bed that much hotter than usual counts as one with a hotter material too. A mesh saved at the temperature you print at prevents that.
+- **Materials with nearly the same bed temperature,** for example PETG and ASA at 90 C, can only be told apart when both meshes have a remembered temperature. Otherwise the mesh of the material the print starts with is used.
+- **Materials that are not in `material_beds`** (PVA, for example) keep their own mesh until it is saved with `AUTO_TRIM_MESH_CALIBRATE`. Add the material to `material_beds` if your prints start with it.
+- **No saved mesh fits:** the print is treated like one whose material has no mesh. The usual saved mesh is used and the console shows the command that saves one for the hottest material. The first material's own mesh is kept when it is known to be closer to the bed temperature, or when there is no usual mesh. `MESH=AUTO` also goes by the print size and can probe a KAMP mesh.
+- **A hotter material that only starts on a higher layer does not count,** because OrcaSlicer does not heat the bed for it on the first layer.
+- Only meshes named after a material are picked this way. Other meshes, for example one per build plate, are used with `SAVED_MESH=` or `AUTO_TRIM_SAVED_MESH`.
+- The offset always goes by `MATERIAL=`, the filament the print starts with.
 
 ### One mesh per bed temperature
+
+Instead of one mesh per material, the start line can name the mesh by bed temperature. This is for meshes that are already named that way; with [one mesh per material](#one-mesh-per-material) it is not needed.
 
 The bed changes shape a little as it gets hotter, so a mesh saved at 60 C fits a print at 60 C best. If you print at several bed temperatures, save a mesh for each one and let the start G-code pick the right one.
 
@@ -390,8 +478,8 @@ MESH=AUTO SAVED_MESH=[bed_temperature_initial_layer_single]
 ```
 OrcaSlicer fills in the bed temperature of the print, so a large print at 60 C uses the mesh named `60`, and one at 80 C the mesh named `80`. The 5-point check still runs.
 
-- **One mesh per filament,** as in Forge-X's own guide (`PLA_profile`, `PETG_profile`), works too, with the meshes you already saved: `MESH=AUTO SAVED_MESH={filament_type[initial_extruder]}_profile`.
-- `SAVED_MESH=` works with `MESH=AUTO` and `MESH=SAVED`, for the files sliced with it. On its own it does nothing. `MESH=<name>` is short for `MESH=SAVED SAVED_MESH=<name>`: that mesh for every print size.
+- **Meshes named as in Forge-X's own guide** (`PLA_profile`, `PETG_profile`) work too: `MESH=AUTO SAVED_MESH={filament_type[initial_extruder]}_profile`.
+- `SAVED_MESH=` works with `MESH=AUTO` and `MESH=SAVED`, for that print only. On its own it does nothing. `MESH=<name>` is short for `MESH=SAVED SAVED_MESH=<name>`: that mesh for every print size.
 - **No mesh with that name yet:** the print uses a KAMP mesh, and the console shows the command that saves one. A mesh counts as saved once it is in `printer.cfg`: after `AUTO_FULL_BED_LEVEL`, run `SAVE_CONFIG`.
 - **Use it in the slicer only.** OrcaSlicer replaces `[bed_temperature_initial_layer_single]` when it slices. In `auto_trim.cfg` it is just text, and no mesh has that name.
 - **`MESH=` on the `START_PRINT` line does not do this.** There it is Forge-X's own option, and Auto Trim clears that mesh before it measures the bed. Leave it off.
@@ -512,9 +600,21 @@ From a cold bed (below 40 C):
 ```
 AUTO_TRIM_SOAK_CALIBRATE BED=60
 ```
-Use the bed temperature you print at. The nozzle is held at Forge-X's cleaning cooldown temperature (`clear_cooldown_temp`, the temperature it probes at during a print) for 5 minutes, then the bed is heated, and the centre and four points near the corners are probed every minute until they all stay within 0.02 mm for 4 minutes (at most 25 minutes). The settling time is saved for that bed temperature and the heaters are switched off. `AUTO_TRIM_SOAK_ABORT` stops it, and a print cannot start while it runs. `POINTS=1` probes only the centre.
+Use the bed temperature you print at. The nozzle is held at Forge-X's cleaning cooldown temperature (`clear_cooldown_temp`, the temperature it probes at during a print) for 5 minutes, then the bed is heated, and the centre and four points near the corners are probed every minute until they all stay within 0.02 mm for 4 minutes (at most 25 minutes). The settling time is saved for that bed temperature and the heaters are switched off. `AUTO_TRIM_SOAK_ABORT` stops it, and a print cannot start while it runs. If a calibration stops with an error, the heaters are turned off.
 
 `AUTO_TRIM_MESH_CALIBRATE BED=60` does the same and then saves a full mesh (see [Saving a mesh](#saving-a-mesh-and-choosing-which-one)). Calibrate each bed temperature you use often.
+
+More options, for special cases:
+
+| Option | Default | What it does |
+|---|---|---|
+| `POINTS=1` | 5 | Probes only the centre, every 30 seconds |
+| `NOZZLE=` | `clear_cooldown_temp` | Nozzle temperature while probing |
+| `NOZZLE_SOAK=` | 300 s | How long the nozzle is held at that temperature before the bed is heated |
+| `INTERVAL=` | 60 s | Time between two rounds of probing (30 s with `POINTS=1`) |
+| `STABLE=` / `WINDOW=` | 0.02 mm / 240 s | The bed counts as settled when every point stays within `STABLE` for `WINDOW` seconds |
+| `MAX=` | 1500 s | Stops measuring after this long |
+| `FORCE=1` | | Starts with a bed above 40 C. The result is then not measured from cold |
 
 ## Purge line
 
@@ -547,9 +647,11 @@ Auto Trim stops the print before anything is printed, and the console says why. 
 | `disable_priming` | The Forge-X priming line is still on | Run `SET_MOD PARAM=disable_priming VALUE=1` ([Installation step 3](#3-set-the-forge-x-settings)) |
 | `no print temperatures` | `AUTO_TRIM_PREPARE` could not find the print temperatures | Put it right after the `START_PRINT` line, as in [Installation step 5](#5-set-up-orcaslicer) |
 | `is not a filament type Auto Trim can use` | The filament type has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names (`CALIBRATION`, `SAVED_MESH`, or a name ending like `_N060`) | Give the filament profile a normal type in OrcaSlicer (PLA, PETG, TPU...) |
-| `MESH=SHAPE is only in the zMod edition` or `CHECK must be` | A start option has a value this edition does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
+| `MESH=SHAPE is only in the zMod edition`, `CHECK must be` or `MATERIAL_MESH must be` | A start option has a value this edition does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
 | `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
 | `MESH=SAVED needs a saved bed mesh named` | The saved mesh in use (`auto`, or the one picked with `AUTO_TRIM_SAVED_MESH`) does not exist | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
+| `no saved bed mesh named ... and material_mesh is REQUIRED` | The material has no mesh of its own (see [One mesh per material](#one-mesh-per-material)) | Save one with the command in the message, or set `material_mesh` to `AUTO` |
+| `no saved bed mesh fits a bed at ... C, and material_mesh is REQUIRED` | A print with several materials, and none of the saved meshes was made within 15 C of its bed temperature | Save one for the hottest material with the command in the message, or set `material_mesh` to `AUTO` |
 | `purge macro ... not found` or `wipe macro ... not found` | `PURGE_MACRO=` or `WIPE=` names a macro that does not exist | Check the name, or remove the option |
 | `a bed soak calibration is running` | A soak or mesh calibration is still measuring | Wait for it, or stop it with `AUTO_TRIM_SOAK_ABORT` |
 | `the mesh varies by` | The mesh range is above `max_mesh_range` (0.6 mm) | Make sure the plate is seated flat with nothing under it, then print again |
@@ -590,12 +692,18 @@ Lines starting `!!` do not stop the print:
 - `no room for a purge line outside the print area`: the parts, skirt and brim plus clearance fill the bed. The purge is skipped and the print continues. Lower `purge_clearance` if your prints have no supports, brims or skirts.
 - `saved mesh is now '...', but printer.cfg has no mesh with that name yet`: after `AUTO_TRIM_SAVED_MESH NAME=`. Save a mesh under that name.
 - `the bed did not settle within the soak calibration, so no mesh was saved`: from `AUTO_TRIM_MESH_CALIBRATE`. The saved mesh is unchanged; check the plate and try again.
+- `stopped with an error (see above) and saved nothing. Heaters off`: a soak or mesh calibration failed, for example on a probing error, and Auto Trim turned the heaters off. The error itself is further up the console. If a print is running, the heaters are left as they are.
 - `bed soak calibration stopped because a print is running`: a print was started during a soak calibration. Nothing was saved; run the calibration again from a cold bed.
 
 ### Information lines
 
 - `the mesh ... is smaller than the part outlines`: the parts overhang their first layer (see [Mesh checks](#mesh-checks)). The print continues.
+- `saved mesh 'ASA' picked for ASA`, `picked for the bed temperature of this print` or `no saved mesh is named PETG`: which saved mesh the print uses, and why (see [One mesh per material](#one-mesh-per-material) and [Prints with several materials](#prints-with-several-materials)).
 - `printer.cfg has no saved mesh named '80'`: the start line asks for a saved mesh that does not exist, so the print uses a KAMP mesh. Save one with the command shown, or check the spelling of `MESH=` or `SAVED_MESH=` (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)).
+- `no bed heat soak`: `SOAK=AUTO` found that the bed needs no more time, and the line says why (see [How SOAK=AUTO decides](#how-soakauto-decides)).
+- `FIRST_LAYER_MIN=... not understood`: the slicer did not fill in the first-layer box, so the purge line only keeps clear of the labelled parts (see [Purge line](#purge-line)).
+- `print ended (cancelled), Z offset reset to 0, nothing learned`: the print stopped before its first layers were learned. Without `nothing learned`, they had been learned already.
+- `no learned drift yet` (with `CHECK=AREA`): the first print of this filament with the bed check on.
 - `the slicer does not report layer numbers`: add the Layer change G-code (see [Installation step 5](#5-set-up-orcaslicer)).
 - `no labelled objects (print area unknown), purge skipped`: turn Label objects on for a purge line.
 
@@ -615,7 +723,7 @@ SET_MOD PARAM=clear_cooldown_temp VALUE=120
 
 **Nozzle cleaning disabled:** if the Forge-X "Nozzle cleaning before calibration" (`disable_cleaning`) is on, the nozzle is not wiped; it just cools to the cool-down temperature before measuring. A dirty nozzle measures less accurately, so keep cleaning on if you can.
 
-**Swapping plates:** the mesh accounts for the thickness of a different plate automatically. A different surface may still want a different first-layer height (textured plates often print best slightly lower). A babystep correction on a PLA print with the new plate applies to every filament. If you alternate between plates, note the calibration for each and set it before printing, for example `AUTO_TRIM_SET CALIBRATION=0.01`, and keep a saved mesh per plate with `AUTO_TRIM_SAVED_MESH NAME=`.
+**Swapping plates:** the mesh accounts for the thickness of a different plate automatically. A different surface may still want a different first-layer height (textured plates often print best slightly lower). A babystep correction on a PLA print with the new plate applies to every filament. If you alternate between plates, note the calibration for each and set it before printing, for example `AUTO_TRIM_SET CALIBRATION=0.01`, and keep a saved mesh per plate: save it with `AUTO_TRIM_MESH_CALIBRATE BED=60 NAME=pei` and switch with `AUTO_TRIM_SAVED_MESH NAME=pei`.
 
 ## Commands
 
@@ -627,9 +735,9 @@ Run these in the Fluidd or Mainsail console.
 | `AUTO_TRIM_SET CALIBRATION=<value>` | Sets your base offset by hand | `AUTO_TRIM_SET CALIBRATION=0.03` |
 | `AUTO_TRIM_SET MATERIAL=<type> TRIM=<value>` | Sets the adjustment of one filament by hand (not PLA: use `CALIBRATION=` for that) | `AUTO_TRIM_SET MATERIAL=PETG TRIM=0.03` |
 | `AUTO_TRIM_SET ... NOZZLE=<mm>` | The same, for another nozzle size (without `NOZZLE=`: the printer config's `nozzle_diameter`) | `AUTO_TRIM_SET CALIBRATION=0.02 NOZZLE=0.6` |
-| `AUTO_TRIM_SOAK_CALIBRATE BED=<C> [POINTS=5]` | Measures how long your bed takes to settle, from a cold bed | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
-| `AUTO_TRIM_SOAK_ABORT` | Stops a running soak or mesh calibration | `AUTO_TRIM_SOAK_ABORT` |
-| `AUTO_TRIM_MESH_CALIBRATE BED=<C> [EXTRUDER=220] [POINTS=5] [SAVE=1] [PROBE_COUNT=X,Y] [NAME=<profile>] [FORCE=1]` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED` and `AUTO`, as the saved mesh in use or under `NAME=` | `AUTO_TRIM_MESH_CALIBRATE BED=80 NAME=80` |
+| `AUTO_TRIM_SOAK_CALIBRATE BED=<C> [POINTS=5]` | Measures how long your bed takes to settle, from a cold bed. More options: [Measuring your bed](#measuring-your-bed) | `AUTO_TRIM_SOAK_CALIBRATE BED=60` |
+| `AUTO_TRIM_SOAK_ABORT` | Stops a running soak calibration, also the one in `AUTO_TRIM_MESH_CALIBRATE`. Nothing is saved, and the heaters are turned off | `AUTO_TRIM_SOAK_ABORT` |
+| `AUTO_TRIM_MESH_CALIBRATE BED=<C> [EXTRUDER=220] [POINTS=5] [SAVE=1] [PROBE_COUNT=X,Y] [NAME=<profile>] [FORCE=1]` | From a cold bed: nozzle clean, soak calibration, then a full mesh saved for `MESH=SAVED` and `AUTO`, as the saved mesh in use or under `NAME=` | `AUTO_TRIM_MESH_CALIBRATE BED=100 NAME=ASA` |
 | `AUTO_TRIM_SAVED_MESH [NAME=<profile>] [RESET=1]` | Shows or picks the saved mesh (see [Saving a mesh](#saving-a-mesh-and-choosing-which-one)) | `AUTO_TRIM_SAVED_MESH NAME=pei` |
 
 `AUTO_TRIM_PREPARE` and `AUTO_TRIM_LEARN` run from the start and end G-code; you do not type them.
@@ -643,9 +751,10 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `MESH=KAMP` | A fresh adaptive mesh of the print area (the default) |
 | `MESH=FULL` | A fresh full-bed mesh. Slower |
 | `MESH=SAVED` | The saved mesh, checked at 5 points |
-| `MESH=AUTO` | KAMP for small prints, the saved mesh for large ones |
+| `MESH=AUTO` | The saved mesh of the print's material. Without one: KAMP for small prints, the usual saved mesh for large ones (see [AUTO](#auto)) |
 | `MESH=<name>` | The saved mesh with that name, checked at 5 points. Short for `MESH=SAVED SAVED_MESH=<name>` |
-| `SAVED_MESH=<name>` | Which saved mesh `MESH=AUTO` and `MESH=SAVED` use for this print. For one mesh per bed temperature, in OrcaSlicer: `[bed_temperature_initial_layer_single]` (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)) |
+| `MATERIAL_MESH=OFF`, `AUTO` or `REQUIRED` | Whether the saved mesh named after the material is used (default `material_mesh`, see [One mesh per material](#one-mesh-per-material)). 1.8.0 or newer |
+| `SAVED_MESH=<name>` | Which saved mesh `MESH=AUTO` and `MESH=SAVED` use for this print, instead of the one named after the material. For one mesh per bed temperature, in OrcaSlicer: `[bed_temperature_initial_layer_single]` (see [One mesh per bed temperature](#one-mesh-per-bed-temperature)) |
 | `SOAK=AUTO`, `SOAK=300`, `SOAK=OFF` | Bed heat soak: as long as the bed needs, a fixed time, or none |
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
@@ -655,7 +764,7 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `PURGE_MACRO=<macro>` | Your own purge macro instead of the built-in line |
 | `WIPE=<macro>` | Your own wipe macro, run after the purge |
 
-Example: soak as long as the bed needs, then use the saved mesh for large prints:
+Example: soak as long as the bed needs, then use the saved mesh of the material:
 ```
 AUTO_TRIM_PREPARE MATERIAL={filament_type[initial_extruder]} NOZZLE={nozzle_diameter[0]} FIRST_LAYER_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} FIRST_LAYER_MAX={first_layer_print_max[0]},{first_layer_print_max[1]} SOAK=AUTO MESH=AUTO
 ```
@@ -692,7 +801,9 @@ In `AUTO_TRIM_PREPARE`:
 | Setting | Default | What it does |
 |---|---|---|
 | `mesh` | `KAMP` | `KAMP`, `FULL`, `SAVED`, `AUTO` or the name of a saved mesh |
-| `saved_profile` | `auto` | The saved mesh used by `SAVED` and `AUTO`, unless `AUTO_TRIM_SAVED_MESH NAME=` picked another, or `SAVED_MESH=` does for one print |
+| `saved_profile` | `auto` | The saved mesh used by `SAVED` and `AUTO` for materials without a mesh of their own, unless `AUTO_TRIM_SAVED_MESH NAME=` picked another, or `SAVED_MESH=` does for one print |
+| `material_mesh` | `AUTO` | Use the saved mesh named after the material. `REQUIRED` stops a print that would use a saved mesh when its material has none, `OFF` never picks by material (see [One mesh per material](#one-mesh-per-material)) |
+| `material_beds` | see [Prints with several materials](#prints-with-several-materials) | The usual bed temperature of each material, for meshes without a remembered one |
 | `saved_max_spread` | 0.15 mm | Saved mesh: probe a fresh KAMP mesh if the 5 points disagree by more than this |
 | `auto_kamp_points` | 16 | `AUTO`: the largest KAMP mesh, in points, before the saved mesh is used |
 | `check` | `OFF` | `OFF` (mesh only), `AREA` (re-probe 5 points) or `ALL` (every point) |
@@ -731,7 +842,9 @@ The [zMod README](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) descri
 | `wipe_count` / `WIPE_COUNT=`, `cool_wipe_step` / `COOL_WIPE_STEP=`, `clean` / `CLEAN=`, `restore_tip` / `RESTORE_TIP=` | Forge-X's own nozzle clean, with Forge-X's settings (see [Build plate](#build-plate)) |
 | `purge_fallback`, `edge_clearance` | There are no stock edge lines on the AD5M. Without room for the purge line, the purge is skipped |
 | `zmod_preclean`, `keep_saved_mesh` | Not needed: they are about zMod's `START_PRINT` |
-| `MESH=SHAPE` and the shape mesh addon | Not available for Forge-X |
+| `MESH=SHAPE` and the shape mesh addon | Not available for Forge-X. `MESH=AUTO` picks the saved mesh of the material in the same way |
+| `probe_zero_every` | Not available. Forge-X's command for zeroing the load cell (`LOAD_CELL_TARE`) can move the nozzle, which Klipper does not allow in the middle of a mesh |
+| The materials set for the IFS slots, when a print has several | The AD5M has no IFS. The mesh goes by the bed temperature alone (see [Prints with several materials](#prints-with-several-materials)) |
 
 The offset and its learning, the meshes and their checks, the soak and the purge line work the same way. One default differs: the first print starts from `0.05` here (`default_calibration`), and from `0.0` on zMod.
 
@@ -750,7 +863,7 @@ Auto Trim checks at the start of every print that the Forge-X commands it needs 
 2. Upload it to `mod_data`, replacing the old one. The name must be exactly `auto_trim.cfg`: a browser can save a second download as `auto_trim (1).cfg`, and the printer would then keep using the old file.
 3. `RESTART`, then check the version with `AUTO_TRIM_STATUS`.
 
-Your calibration, trims, soak calibrations and saved-mesh choice are kept: they live in `auto_trim_variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of the old file, set them again in the new one. Compare your `AUTO_TRIM_PREPARE` line with [Installation step 5](#5-set-up-orcaslicer), and read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
+Your calibration, trims, soak calibrations, saved-mesh choice and the bed temperatures of your saved meshes are kept: they live in `auto_trim_variables.cfg`, not in `auto_trim.cfg`. If you changed settings at the top of the old file, set them again in the new one. Compare your `AUTO_TRIM_PREPARE` line with [Installation step 5](#5-set-up-orcaslicer), and read the [CHANGELOG](CHANGELOG.md) entry for anything to do after updating.
 
 ### What an older version is missing
 
@@ -758,6 +871,7 @@ Your calibration, trims, soak calibrations and saved-mesh choice are kept: they 
 
 | Added in | Settings, options and commands |
 |---|---|
+| 1.8.0 | `material_mesh`, `material_beds`, and `MATERIAL_MESH=` on the start line |
 | 1.7.0 | `SAVED_MESH=<name>` and `MESH=<name>` on the start line, `NAME=` for `AUTO_TRIM_MESH_CALIBRATE` |
 | 1.6.0 | `NOZZLE=` on the start line and for `AUTO_TRIM_SET` |
 | 1.5.1 | `FIRST_LAYER_MIN=` and `FIRST_LAYER_MAX=` on the start line, `footprint_clearance` |
@@ -787,6 +901,7 @@ Please include:
 | `tests/test_forgex_macros.py` | Tests that render the macros with Klipper's template engine against Forge-X 1.4.2 and 1.4.1. Run all tests with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `tests/test_audit_fixes.py` | The fixes of 1.6.1, with whole prints played through the learning (first prints, cancelled ones, new nozzle sizes) |
 | `tests/test_saved_mesh_choice.py` | A saved mesh chosen by name on the start line, and saving one under a name |
+| `tests/test_material_mesh.py` | The saved mesh picked by material and by bed temperature, and the heaters after a calibration that fails |
 | `tests/test_readme.py` | This page against `auto_trim.cfg`: every setting, default, option, command and stop message |
 | `tests/forgex_1_4_2_commands.txt`, `tests/forgex_1_4_1_commands.txt` | The commands each Forge-X version defines, taken from its tag, so the tests can check that every command Auto Trim sends exists |
 

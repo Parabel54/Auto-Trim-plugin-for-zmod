@@ -8,6 +8,30 @@ Auto Trim for Forge-X is a separate edition of Auto Trim for zMod, adapted to th
 
 The version is in the header of `auto_trim.cfg`, in the README, and shown by `AUTO_TRIM_STATUS` (as `forgex-` followed by the version).
 
+## 1.8.0 (2027-01-01)
+
+One saved mesh per material, picked by itself, as in Auto Trim for zMod 3.9.28. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is.
+
+### Added
+- One saved mesh per material. A mesh in `printer.cfg` named after the filament type (`ASA`, `PETG`) is used for prints with that material in `MESH=SAVED` and `AUTO`. To save one: `AUTO_TRIM_MESH_CALIBRATE BED=100 NAME=ASA EXTRUDER=250`. `material_mesh` (or `MATERIAL_MESH=` on the `AUTO_TRIM_PREPARE` line) set to `REQUIRED` stops a print that would use a saved mesh when its material has none, and `OFF` turns this off. `SAVED_MESH=` and `MESH=<name>` still win.
+- Prints with several materials use the saved mesh made for their bed temperature. **Set "Bed temperature type" to "By Highest Temp" in OrcaSlicer, so that the bed is heated for the hottest material, and save a mesh for each material.** Nothing has to be added to the start line.
+- `AUTO_TRIM_MESH_CALIBRATE` remembers the bed temperature of the mesh it saves (`mesh_bed_<name>` in `auto_trim_variables.cfg`). New setting `material_beds`: the usual bed temperature of each material, for meshes without a remembered one.
+
+### Changed
+- If you already have a saved mesh named after a material, it is now used for that material instead of the one chosen with `AUTO_TRIM_SAVED_MESH` or `saved_profile`. Set `material_mesh` to `OFF` to keep the old choice.
+- `MESH=AUTO` uses the material's own saved mesh for prints of every size. Before, prints that need 16 points or fewer always got a KAMP mesh. Materials without their own mesh still go by size.
+- `MESH=AUTO` uses a saved `default` mesh when there is no saved `auto` mesh, instead of probing a new one.
+
+### Fixed
+- A soak or mesh calibration that stopped with an error (a probing error, for example) left the bed and nozzle heating. The heaters are now turned off and the console says so. During a print they are left as they are.
+
+### Not in this edition
+- `probe_zero_every` of zMod 3.9.28, which zeroes the load cell again while probing. Forge-X's `LOAD_CELL_TARE` can move the nozzle, which Klipper does not allow in the middle of a mesh.
+
+### Documentation
+- README: one mesh per material, prints with several materials, how `MESH=AUTO` chooses now, the options of `AUTO_TRIM_SOAK_CALIBRATE`, and more of the information lines in the console.
+- Tests: `tests/test_material_mesh.py`.
+
 ## 1.7.0 (2026-12-25)
 
 A saved mesh can be chosen by name in the start G-code, as in Auto Trim for zMod 3.9.26. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is.
