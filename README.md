@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5M and AD5M Pro printers running Forge-X.
 
-Forge-X edition, version 1.8.0 (2027-01-01). In line with Auto Trim for zMod 3.9.28. Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch, and for an AD5X running Kiln OS the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch.
+Forge-X edition, version 1.8.0 (2027-01-01). In line with Auto Trim for zMod 3.9.29. Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch; for printers running zMod, use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) on the `main` branch, and for an AD5X running Kiln OS the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch.
 
 This page describes the newest version of this edition. If a setting in it is not in your `auto_trim.cfg`, your file is older: type `AUTO_TRIM_STATUS` in the console to see its version, and see [What an older version is missing](#what-an-older-version-is-missing). Settings that only the zMod edition has are listed in [What is different from the zMod edition](#what-is-different-from-the-zmod-edition).
 
@@ -839,7 +839,7 @@ The [zMod README](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) descri
 
 | Only in the zMod edition | Here |
 |---|---|
-| `wipe_count` / `WIPE_COUNT=`, `cool_wipe_step` / `COOL_WIPE_STEP=`, `clean` / `CLEAN=`, `restore_tip` / `RESTORE_TIP=` | Forge-X's own nozzle clean, with Forge-X's settings (see [Build plate](#build-plate)) |
+| `trash_purge` / `TRASH_PURGE=`, `wipe_count` / `WIPE_COUNT=`, `cool_wipe_step` / `COOL_WIPE_STEP=`, `clean` / `CLEAN=`, `restore_tip` / `RESTORE_TIP=` | Forge-X's own nozzle clean, with Forge-X's settings (see [Build plate](#build-plate)) |
 | `purge_fallback`, `edge_clearance` | There are no stock edge lines on the AD5M. Without room for the purge line, the purge is skipped |
 | `zmod_preclean`, `keep_saved_mesh` | Not needed: they are about zMod's `START_PRINT` |
 | `MESH=SHAPE` and the shape mesh addon | Not available for Forge-X. `MESH=AUTO` picks the saved mesh of the material in the same way |
