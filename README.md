@@ -2,7 +2,7 @@
 
 A [Kiln OS](https://github.com/kilnos-labs/kiln-os) plugin that sets the first-layer Z offset for each filament and nozzle size, and learns from the corrections you make on the first layer.
 
-Version 2.2.0 (2027-01-01), in line with Auto Trim for zMod 3.9.28. Needs Kiln OS 1.2 or newer (plugin API 1.13), checked against Kiln OS 1.3.1 (plugin API 1.31). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch; for zMod use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) (`main`), for Forge-X the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch.
+Version 2.2.0 (2027-01-01), in line with Auto Trim for zMod 3.9.29. Needs Kiln OS 1.2 or newer (plugin API 1.13), checked against Kiln OS 1.3.1 (plugin API 1.31). Release history: [CHANGELOG.md](CHANGELOG.md). This is the [`kiln-os-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/kiln-os-auto-trim) branch; for zMod use [Auto Trim for zMod](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod) (`main`), for Forge-X the [`forge-x-auto-trim`](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/tree/forge-x-auto-trim) branch.
 
 This page describes the newest release. `AUTO_TRIM_STATUS` in the console shows the version on your printer; see [Updating](#updating).
 
@@ -84,7 +84,7 @@ Checked against Kiln OS 1.3.1 (plugin API 1.31, January 2027):
 | Shape mesh addon (`MESH=SHAPE`) | (none) | Not included: it is a module for zMod's Klipper |
 | Optional bed check after the mesh (`CHECK=AREA`) | (none) | Not included: it has to run right after the mesh with the nozzle still cool, inside Kiln's start. It is off by default in zMod too, because it mostly measures probe repeatability |
 | `AUTO_TRIM_MESH_CALIBRATE`, `AUTO_TRIM_SAVED_MESH` | A full `BED_MESH_CALIBRATE` saves the `default` mesh and its centre; `KILN_BED_MESH` (Kiln OS 1.3.1) heats, meshes and saves in one go, under any name; `BED_SOAK_CALIBRATE` | Kiln's |
-| zMod settings checks, `START_PRINT` handling, trash chute and rubber wipes (`wipe_count`, `cool_wipe_step`), edge lines | Kiln's own start | Not in this edition: these settings and start options do not exist here |
+| zMod settings checks, `START_PRINT` handling, trash chute and rubber wipes (`trash_purge`, `wipe_count`, `cool_wipe_step`), edge lines | Kiln's own start | Not in this edition: these settings and start options do not exist here |
 
 The 1.x Kiln edition had its own print start, `AUTO_TRIM_PRINT_START`, because Kiln's `PRINT_START` then probed while the nozzle was still cooling. Kiln's start now waits for the nozzle to settle at its standby temperature, brushes it and handles a cancel during the start, so 2.0 uses Kiln's `PRINT_START` and drops its own.
 
@@ -493,7 +493,7 @@ Then `RESTART`.
 | `AUTO_TRIM_LEARN` | `learn_after_layers` | 2 | Corrections are learned once this many layers are printed |
 | `AUTO_TRIM_LEARN` | `learn_above_z` | 1.0 mm | Without layer numbers: learned once the nozzle stays above this |
 
-Settings of Auto Trim for zMod that are not in this table (`wipe_count`, `mesh`, `soak`, `check`, `purge` and others) do not exist in this edition, because Kiln OS does those parts (see [Left to Kiln OS](#left-to-kiln-os)).
+Settings of Auto Trim for zMod that are not in this table (`trash_purge`, `wipe_count`, `mesh`, `soak`, `check`, `purge` and others) do not exist in this edition, because Kiln OS does those parts (see [Left to Kiln OS](#left-to-kiln-os)).
 
 Values are saved in Kiln's `variables.cfg` with the plugin's prefix, as the plugin API asks: `auto_trim_calibration`, `auto_trim_<filament>` (0.4 mm nozzle), the same with `_n<size in hundredths>` for other sizes (`auto_trim_petg_n060`), `auto_trim_calibration_first` (1 or 2 until the first print with that nozzle size has been learned, then 0), `auto_trim_calibration_kiln` (what Auto Trim left as Kiln's Z offset after the last print), `auto_trim_force_<filament>` and `auto_trim_force_n_<filament>`.
 
