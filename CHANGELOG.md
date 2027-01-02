@@ -3,6 +3,18 @@
 All notable changes to Auto Trim for zMod are listed here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.29] - 2027-01-01
+
+The purge at the AD5X's trash chute can be set. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and without the new setting everything works as before.
+
+### Added
+- `trash_purge` (10 mm, as before): how much filament is purged into the trash chute before the first wipe, 0 to 200 mm for a 0.4 nozzle, scaled for other sizes. `TRASH_PURGE=` on the `AUTO_TRIM_PREPARE` line sets it for the files sliced with it. Asked for by a user whose 10 mm bits of PETG were too light to drop, so the wipe flicked them past the chute. With 40 mm they fall down it.
+- The console shows the amount: `nozzle clean at the trash chute: purge 40.0 mm and wipe at 240 C`.
+
+### Documentation
+- README: how much it purges. Also new since 3.9.28: the load cell zeroing (`probe_zero_every`), the options of `AUTO_TRIM_SOAK_CALIBRATE`, and more of the information lines in the console.
+- Tests: `tests/test_trash_purge.py`.
+
 ## [3.9.28] - 2026-12-31
 
 One saved mesh per material, picked by itself, also in prints with several materials. To update: replace `auto_trim.cfg` and `RESTART`. Nothing learned so far changes, and the start line works as it is. 3.9.27 was not published; its changes are in this version.

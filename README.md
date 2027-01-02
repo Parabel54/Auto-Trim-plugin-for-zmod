@@ -2,7 +2,7 @@
 
 Automatic first-layer Z offset management for Flashforge AD5X, AD5M and AD5M Pro printers running zMod.
 
-Version 3.9.28 (2026-12-31). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). Printers running Forge-X or Kiln OS have their own editions: see [Forge-X edition](#forge-x-edition) and [Kiln OS edition](#kiln-os-edition).
+Version 3.9.29 (2027-01-01). Release history: [CHANGELOG.md](CHANGELOG.md). Downloads: [Releases](https://github.com/Parabel54/Auto-Trim-plugin-for-zmod/releases). Printers running Forge-X or Kiln OS have their own editions: see [Forge-X edition](#forge-x-edition) and [Kiln OS edition](#kiln-os-edition).
 
 This page describes the newest release. If a setting in it is not in your `auto_trim.cfg`, your file is older: type `AUTO_TRIM_STATUS` in the console to see its version, and see [What an older version is missing](#what-an-older-version-is-missing).
 
@@ -229,7 +229,7 @@ On the AD5X, the nozzle is cleaned at the trash chute, so nothing hot or oozing 
 | Step | What the printer does | Why |
 |---|---|---|
 | 1 | Homes, heats the bed and nozzle | zMod's `START_PRINT`. zMod's own nozzle pre-clean is skipped, because Auto Trim cleans the nozzle in steps 2 to 4 |
-| 2 | Rises to Z 20, moves to the trash chute, purges 10 mm (for a 0.4 nozzle, see [Nozzle sizes](#nozzle-sizes)) and wipes the nozzle on the rubber pad while it is hot | Clears old filament, and removes the purged strand before it can cool and fall onto the bed |
+| 2 | Rises to Z 20, moves to the trash chute, purges 10 mm (`trash_purge`, for a 0.4 nozzle, see [Nozzle sizes](#nozzle-sizes)) and wipes the nozzle on the rubber pad while it is hot | Clears old filament, and removes the purged strand before it can cool and fall onto the bed |
 | 3 | Waits at the chute while the nozzle cools to 121 C, wiping it every 70 C on the way | Ooze is removed in stages as it forms, instead of building into one long string |
 | 4 | Wipes the cooled nozzle a final time | The nozzle is clean and no longer oozing when probing starts |
 | 5 | Optional: waits for the bed to settle (bed heat soak, off by default) | A freshly heated plate keeps moving for minutes. See [Bed heat soak](#bed-heat-soak) |
@@ -341,7 +341,7 @@ AUTO TRIM: calibration (0.6 mm nozzle) 0.05 -> 0.03 (babysteps -0.02)
 
 The difference between sizes is usually small: the load cell probes with the nozzle itself, so a nozzle that sits higher or lower is measured on every print. What a size changes is the first-layer squish it wants and how its tip triggers the probe, typically a few hundredths of a millimetre.
 
-**Purge amounts follow the nozzle:** the purge line (30 mm of filament from 0.8 mm high for a 0.4 nozzle) and the trash-chute purge (10 mm for a 0.4 nozzle) scale with the nozzle size divided by 0.4: a 0.6 nozzle purges 1.5 times as much, a 0.2 half as much. The purge line height is kept between 0.4 and 1.2 mm.
+**Purge amounts follow the nozzle:** the purge line (30 mm of filament from 0.8 mm high for a 0.4 nozzle) and the trash-chute purge (`trash_purge`, 10 mm for a 0.4 nozzle) scale with the nozzle size divided by 0.4: a 0.6 nozzle purges 1.5 times as much, a 0.2 half as much. The purge line height is kept between 0.4 and 1.2 mm.
 
 `AUTO_TRIM_STATUS` lists the values of every nozzle size. `AUTO_TRIM_SET ... NOZZLE=0.6` sets them by hand. They are saved as `trim_calibration`, `trim_petg` and so on for the 0.4 nozzle, and with the size in hundredths of a millimetre added for others (`trim_calibration_n060`, `trim_petg_n060`).
 
@@ -706,6 +706,12 @@ More options, for special cases:
 
 The nozzle is purged and cleaned at the trash chute, then cooled there before probing, so nothing hot or oozing is held over the bed (steps 2 to 4 of the print start). While it cools, it is wiped on the rubber pad in stages.
 
+**How much it purges** (Auto Trim 3.9.29 or newer): `trash_purge` (default 10, 0 to 200) is the filament purged into the chute before the first wipe, in mm, for a 0.4 nozzle. Other sizes purge in proportion (see [Nozzle sizes](#nozzle-sizes)). Raise it when the purged bit is too light to drop, so the wipe flicks it past the chute; this happens mostly with PETG, and 40 mm is a good value to try. Every 10 mm more takes 1.5 seconds and about 0.03 g of filament. `0` purges nothing and only wipes. Two ways to set it, for example to 40:
+- **In `auto_trim.cfg`:** under `[gcode_macro AUTO_TRIM_PREPARE]`, change `variable_trash_purge: 10.0` to `variable_trash_purge: 40`, then `RESTART`. It also applies to the nozzle clean of `AUTO_TRIM_MESH_CALIBRATE`.
+- **In the start G-code:** add `TRASH_PURGE=40` at the end of the `AUTO_TRIM_PREPARE` line (not `START_PRINT`). It applies to the files sliced with that line, whatever `auto_trim.cfg` says.
+
+The console shows the amount: `AUTO TRIM: nozzle clean at the trash chute: purge 40.0 mm and wipe at 240 C`. The purge line next to the print has its own setting, `purge_amount`.
+
 **How often it is wiped** (`cool_wipe_step`, 70 C): after the purge, every 70 C on the way down, and once more at probing temperature. For PLA at 220 C that means wipes at 220, 150 and 121 C.
 
 | Setting | Wipes while cooling from 220 C | When to use |
@@ -774,6 +780,7 @@ Auto Trim stops the print before anything is printed, and the console says why. 
 | `is not a filament type Auto Trim can use` | The filament type has other characters than letters, digits, `-`, `_` and `+`, or is one of Auto Trim's own names (`CALIBRATION`, `SAVED_MESH`, or a name ending like `_N060`) | Give the filament profile a normal type in OrcaSlicer (PLA, PETG, TPU...) |
 | `CHECK must be`, `CLEAN must be`, `MATERIAL_MESH must be` | A start option has a value it does not know | Fix the option on the `AUTO_TRIM_PREPARE` line (see [Start options](#start-options)) |
 | `COOL_WIPE_STEP must be` or `wipe_count must be 1 to 10` | A wipe setting is out of range | Use 0 to 200 C, and 1 to 10 wipes |
+| `trash_purge must be 0 to 200 mm` | `trash_purge` or `TRASH_PURGE=` is out of range or not a number | Use 0 to 200, without a unit |
 | `is not a nozzle diameter` | `NOZZLE=` is not a size between 0.1 and 1.5 mm, or the slicer did not fill it in | Use `NOZZLE={nozzle_diameter[0]}` in OrcaSlicer, or a size such as `NOZZLE=0.6` |
 | `MESH=SAVED needs a saved bed mesh named` | There is no saved mesh with that name | Save one ([Saving a mesh](#saving-a-mesh-and-choosing-which-one)) or use `MESH=KAMP` |
 | `no saved bed mesh named ... and material_mesh is REQUIRED` | The material has no mesh of its own (see [One mesh per material](#one-mesh-per-material)) | Save one with the command in the message, or set `material_mesh` to `AUTO` |
@@ -891,6 +898,7 @@ Add these at the end of the `AUTO_TRIM_PREPARE` line in the OrcaSlicer start G-c
 | `SOAK=AUTO`, `SOAK=300`, `SOAK=OFF` | Bed heat soak: as long as the bed needs, a fixed time, or none |
 | `CHECK=AREA` | Re-probes 5 points after the mesh and applies the drift. An estimated minute and a half longer at the default `probe_speed` |
 | `CHECK=ALL` | Re-probes every mesh point. Slower |
+| `TRASH_PURGE=40` | AD5X: filament purged into the trash chute before the first wipe, in mm for a 0.4 nozzle, 0 to 200 (default `trash_purge`). 3.9.29 or newer |
 | `COOL_WIPE_STEP=70` | AD5X: wipe every this many degrees while the nozzle cools; 0 = only after the purge and at probing temperature |
 | `WIPE_COUNT=2` | AD5X: passes over the rubber for every wipe of this print, 1 to 10 (default `wipe_count`). 3.9.22 or newer |
 | `CLEAN=ZMOD` | Use zMod's standard nozzle clean instead of the trash chute on the AD5X (`AUTO`, `TRASH` or `ZMOD`) |
@@ -953,6 +961,7 @@ In `AUTO_TRIM_PREPARE`:
 | `soak_per_degree` / `soak_max` | 3 s / 600 s | `SOAK=AUTO` without a calibration: seconds per degree risen, and the most |
 | `soak_cal_max` | 2700 s | `SOAK=AUTO` with a calibration: the longest soak taken from it |
 | `clean` | `AUTO` | `AUTO` (trash chute on the AD5X, zMod's clean on the AD5M and AD5M Pro), `TRASH` or `ZMOD` |
+| `trash_purge` | 10 mm | AD5X: filament purged into the trash chute before the first wipe, for a 0.4 nozzle (0 to 200, see [the trash chute](#on-the-ad5x-the-trash-chute)). 3.9.29 or newer |
 | `cool_wipe_step` | 70 C | AD5X: wipe every this many degrees while the nozzle cools |
 | `wipe_count` | `1` | AD5X: how many full passes over the rubber each wipe makes, for every wipe (1 to 10). 3.9.22 or newer |
 | `zmod_preclean` | `SKIP` | AD5X: `SKIP` zMod's pre-clean inside `START_PRINT`, or `KEEP` it. `KEEP` runs a copy of zMod 1.7's sequence, so check it after a zMod update |
@@ -1101,6 +1110,7 @@ New releases are published automatically: when the version in `auto_trim.cfg` ch
 
 | Added in | Settings, options and commands |
 |---|---|
+| 3.9.29 | `trash_purge`, and `TRASH_PURGE=` on the start line |
 | 3.9.28 | `material_mesh`, `material_beds`, `probe_zero_every`, and `MATERIAL_MESH=` on the start line |
 | 3.9.26 | `SAVED_MESH=<name>` and `MESH=<name>` on the start line, `NAME=` for `AUTO_TRIM_MESH_CALIBRATE` |
 | 3.9.25 | `NOZZLE=` on the start line and for `AUTO_TRIM_SET` |
@@ -1142,7 +1152,7 @@ Please include:
 | `auto_trim.cfg` | The Auto Trim macros. Its header lists the sections of the file |
 | `README.md` | This document |
 | `CHANGELOG.md` | Release history; each release's notes come from here |
-| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, a saved mesh chosen by name, by material or by bed temperature, the fixes from the 3.9.25 audit, and this README against `auto_trim.cfg` (every setting, default, option and command). Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
+| `tests/` | Tests that render Auto Trim's macros with Klipper's template engine: the probe field under zMod 1.7.5 to 1.7.8, the saved mesh kept loaded for zMod 1.7.8's `START_PRINT`, `AUTO_TRIM_SAVED_MESH`, the purge at the chute with `trash_purge`, the rubber wipe with `wipe_count`, where the purge line goes, nozzle sizes, a saved mesh chosen by name, by material or by bed temperature, the fixes from the 3.9.25 audit, and this README against `auto_trim.cfg` (every setting, default, option and command). Run with `pip install -r tests/requirements.txt`, then `python3 -m pytest tests` |
 | `addons/auto_trim_shape_mesh/` | The optional [shape mesh addon](#shape-mesh-addon-optional): Klipper module, config, installer, uninstaller, its own README and tests (`python3 -m pytest addons/auto_trim_shape_mesh/tests`) |
 | `.github/workflows/publish-release.yml` | Creates a release when the version in `auto_trim.cfg` changes on `main` |
 | `.github/workflows/release-assets.yml` | Builds the release zips and attaches them to a release |
